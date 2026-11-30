@@ -533,7 +533,7 @@ function TransactionRow({ tx, acc, isFirst, isLast, onEdit, onDelete, onMoveBy, 
 
 
 export default function Transactions() {
-  const { data, pendingTransfer, setPendingTransfer, smsQueue, smsScreening, removeFromSmsQueue, reorderTransactions, deleteTransaction } = useFinance();
+  const { data, smsQueue, smsScreening, removeFromSmsQueue, reorderTransactions, deleteTransaction } = useFinance();
 
   const ACCOUNT_TYPE_ORDER = ['bank_account', 'credit_card', 'debit_card', 'cash', 'e_wallet', 'rewards', 'stocks', 'mutual_funds', 'commodity'];
   const sortByAccountType = (a: { type: string }, b: { type: string }) => {
@@ -555,8 +555,7 @@ export default function Transactions() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [processingSms, setProcessingSms] = useState(false);
-  // Prefill handed to the log form when something other than a blank "add" opens it: a parsed SMS,
-  // or a pending liquidation routed here from Wealth.
+  // Prefill handed to the log form when something other than a blank "add" opens it: a parsed SMS.
   const [modalPrefill, setModalPrefill] = useState<Partial<Transaction> | undefined>(undefined);
   const [modalPaySrc, setModalPaySrc] = useState('');
 
@@ -610,28 +609,6 @@ export default function Transactions() {
     }
   };
 
-  // A liquidation routed here from Wealth ("Send to Bank") arrives as context state rather than as a
-  // click, so the form opens off it directly. Derived rather than copied into local state by an
-  // effect: an effect would need a render pass just to mirror what's already known, and clearing
-  // pendingTransfer up front (as it used to) meant the trigger was gone before the user had either
-  // saved or cancelled. It's now cleared on close instead, so the prefill stays valid while the form
-  // is open and can't re-fire afterwards.
-  const transferPrefill: Partial<Transaction> | undefined = pendingTransfer ? {
-    date: format(new Date(), 'yyyy-MM-dd'),
-    description: `Liquidate ${data.accounts.find(a => a.id === pendingTransfer.fromAccountId)?.name} to Bank`,
-    // Suggest the first available bank account as the destination
-    accountId: data.accounts.find(a => a.type === 'bank_account' && !a.archived)?.id || '',
-    type: 'credit',
-    amount: pendingTransfer.amount,
-    category: 'Transfer',
-    isRecurring: false,
-    rewardEarned: 0,
-    rewardEarnedType: 'delayed',
-    rewardEarnedAccountId: '',
-    rewardUsed: 0,
-    rewardUsedAccountId: '',
-    isTravelTransaction: false
-  } : undefined;
 
 
 
@@ -1487,22 +1464,20 @@ export default function Transactions() {
         )}
       </div>
 
-      {(isModalOpen || !!transferPrefill) && (
+      {isModalOpen && (
         <LogTransactionForm
           // The form seeds once per mount, so the key is what makes a different entry point
-          // (liquidation vs. a specific edit vs. a blank add) re-seed even if one arrives while
-          // the form is already open.
-          key={transferPrefill ? 'liquidate' : (editId ?? 'new')}
-          editId={transferPrefill ? null : editId}
-          initialData={transferPrefill ?? modalPrefill}
-          initialPaymentSourceAccountId={pendingTransfer ? pendingTransfer.fromAccountId : modalPaySrc}
+          // (a specific edit vs. a blank add) re-seed even if one arrives while the form is open.
+          key={editId ?? 'new'}
+          editId={editId}
+          initialData={modalPrefill}
+          initialPaymentSourceAccountId={modalPaySrc}
           focusSplit={focusSplitOnOpen}
           focusSplitIndex={focusSplitIndex}
           sms={{ processing: processingSms, onDiscard: () => removeFromSmsQueue(0) }}
           onClose={() => {
             setIsModalOpen(false);
             setProcessingSms(false);
-            if (pendingTransfer) setPendingTransfer(null);
           }}
         />
       )}

@@ -2084,6 +2084,38 @@ tr:hover td {
   background: rgba(239, 68, 68, 0.1);
 }
 
+/* UpdatePrompt: the release notes from GitHub, and the download bar. */
+.update-notes {
+  margin-top: 0.9rem;
+  max-height: 11rem;
+  overflow-y: auto;
+  text-align: left;
+  white-space: pre-line;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  background: var(--bg-hover);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  padding: 0.7rem 0.8rem;
+}
+.update-progress {
+  height: 6px;
+  margin: 0.4rem 0 0.8rem;
+  border-radius: 3px;
+  background: var(--bg-hover);
+  overflow: hidden;
+}
+.update-progress-bar { height: 100%; background: var(--accent); transition: width 0.2s ease; }
+.update-progress-bar.indeterminate { width: 35%; animation: update-progress-slide 1.2s ease-in-out infinite; }
+@keyframes update-progress-slide {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(300%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .update-progress-bar.indeterminate { animation: none; width: 100%; opacity: 0.5; }
+}
+
 @keyframes skeleton-shimmer {
   0% { background-position: -200% 0; }
   100% { background-position: 200% 0; }
@@ -2774,4 +2806,63 @@ tr:hover td {
 
 @media (prefers-reduced-motion: reduce) {
   .account-card-reveal { animation: none; outline-color: var(--accent); }
+}
+
+/* Accounts screen: each group is a horizontal row of full tiles (AccountRail.tsx). The padding
+   keeps the cards' hard offset shadow and the reveal outline (offset 3px) inside the scroll box,
+   which would otherwise clip them; the negative margin gives that room back so the tiles still line
+   up with the group heading. Snap is per tile, aligned to the padded left edge. */
+.account-rail {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.9rem;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 6px;
+  overscroll-behavior-x: contain;
+  padding: 6px 6px 10px;
+  margin: -6px -6px -10px;
+  scrollbar-width: none;
+}
+.account-rail::-webkit-scrollbar { display: none; }
+.account-rail:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* 86% leaves the next tile peeking in on a phone; on a wide window the tiles keep a card's width and
+   several sit side by side. */
+.account-rail-item { flex: 0 0 min(86%, 440px); min-width: 0; scroll-snap-align: start; }
+.account-rail.single .account-rail-item { flex-basis: min(100%, 440px); }
+.account-rail-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0 0.5rem;
+}
+.account-rail-dots { display: flex; flex-wrap: wrap; align-items: center; }
+/* The visible dot is small, but the button around it is a 22px target. */
+.account-rail-dot {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.account-rail-dot::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 4px;
+  background: var(--text-secondary);
+  opacity: 0.45;
+  transition: width 0.2s ease, opacity 0.2s ease;
+}
+.account-rail-dot.on::before { width: 18px; background: var(--accent); opacity: 1; }
+.account-rail-dot:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 4px; }
+.account-rail-pos { font-size: 0.65rem; color: var(--text-secondary); white-space: nowrap; flex-shrink: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .account-rail-dot::before { transition: none; }
 }

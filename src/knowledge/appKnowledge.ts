@@ -35,11 +35,20 @@ Rupees (₹). The app is also packaged for Android/iOS via Capacitor.
 - The Hub opens: Group Splits, Lending & Borrowing, Bills, and Smart Insights — the features with no
   tab and no plaque of their own. Rewards and Wealth are NOT in the Hub: Wealth is a Dashboard plaque
   and Rewards is a category inside Cards (also a Dashboard plaque).
+- App updates (Android app installed from an APK): once a day the app checks for a newer version and,
+  if there is one, offers it with a short list of what's new. Update downloads it and opens Android's
+  installer; the first time, Android asks you to allow "Install unknown apps" for SpendVault. Your data
+  stays as it is. "Later" asks again the next day. To check on demand: Settings → App About → "Check
+  for updates". Versions installed from Google Play are updated by Play instead.
 - Feature tours: the first time you open Cards or Wealth from its Dashboard plaque, the first time you
   open a Hub feature, and at first launch, a one-time guided tour runs using temporary sample data,
   which is then cleared. Tours can't currently be replayed.
 
 # Accounts
+- Each account-type group is a swipeable row of account cards: swipe left/right to move between that
+  group's accounts, with the next card peeking in at the edge. The dots under a row show which card
+  you're on (and "2 / 6"); tap a dot to jump straight to that card. A group with one account shows
+  its single card at full width.
 - Tap any account-type heading to collapse or expand that group; the Archived section at the bottom
   starts collapsed and opens the same way.
 - Scrolled more than about one screen down, an ↑ button appears at the bottom right, above the nav
@@ -188,8 +197,6 @@ Actions (each account is a card on the Accounts tab):
 - No card field is required and a partial card is fine (e.g. number and name but no CVV), but a field
   that IS filled must be valid: a 16-digit number (15 for Amex), a 3-digit CVV (4 for Amex), and an
   expiry with BOTH month and year, month 01–12. Saving is blocked until a filled field is valid.
-- Send to Bank: rewards and e-wallet accounts have a "Send to Bank" button that transfers their full
-  balance to a bank account (in rupees — a wallet counted in a unit sends what that unit is worth).
 - Refresh a holding's price: stock/fund/commodity cards have a per-holding Fetch/Refresh button.
 Opening balances are stored per month ('YYYY-MM'); editing one applies from that month forward.
 

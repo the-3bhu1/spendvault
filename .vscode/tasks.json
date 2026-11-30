@@ -1,0 +1,25 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      // Starts `npm run dev` (vite on 5173) and waits until it is serving, so the Chrome launch
+      // never opens on a dead page. If a dev server is already up on 5173 it is reused instead of
+      // starting a second one on 5174. scripts/dev/dev-server.mjs is plain Node, so this works on
+      // macOS, Linux and Windows alike.
+      "label": "dev server",
+      "type": "shell",
+      "command": "node scripts/dev/dev-server.mjs",
+      "isBackground": true,
+      "presentation": { "reveal": "always", "panel": "dedicated" },
+      "problemMatcher": {
+        "owner": "vite",
+        "pattern": { "regexp": "^__never_matches__$" },
+        "background": {
+          "activeBegins": true,
+          "beginsPattern": ".",
+          "endsPattern": "Local"
+        }
+      }
+    }
+  ]
+}

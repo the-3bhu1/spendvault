@@ -99,6 +99,7 @@ if (appMinor > 99 || appPatch > 99) {
     throw new GradleException("APP_VERSION minor and patch must stay under 100 to fit versionCode.")
 }
 def appVersionCode = appMajor * 10000 + appMinor * 100 + appPatch
+def isPlayBundle = gradle.startParameter.taskNames.any { it.toLowerCase().contains('bundle') }
 def appVersionName = "${appMajor}.${appMinor}.${appPatch}"
 
 android {
@@ -145,6 +146,15 @@ android {
             if (signing != null) {
                 signingConfig = signingConfigs.release
             }
+        }
+    }
+    // A sideloaded release APK may update itself from GitHub Releases, so its manifest adds
+    // REQUEST_INSTALL_PACKAGES (src/release/AndroidManifest.xml). An App Bundle is for Google Play,
+    // which forbids that, so a bundle build uses an empty release manifest instead. Both build routes
+    // (local and Docker) make the bundle with `bundleRelease`, which is what is matched here.
+    sourceSets {
+        release {
+            manifest.srcFile(isPlayBundle ? 'src/play/AndroidManifest.xml' : 'src/release/AndroidManifest.xml')
         }
     }
 }

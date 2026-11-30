@@ -28,6 +28,7 @@ import type { ScannedCard } from '../services/CardNfcService';
 import { isCardScanAvailable, scanCardWithCamera, CARD_SCAN_ERROR_TEXT } from '../services/CardScanService';
 import type { CardScanErrorCode } from '../services/CardScanService';
 import { hapticTap } from '../utils/haptics';
+import { AccountRail } from './AccountRail';
 
 
 /**
@@ -149,7 +150,7 @@ function PriceNotLoaded({ label, failedText, fetchText, isFailed, isRefreshing, 
 }
 
 export default function Accounts({ onViewStatement }: { onViewStatement: (acc: Account) => void }) {
-  const { data, setPendingTransfer, addAccount, updateAccount, archiveAccount, restoreAccount, addTransaction } = useFinance();
+  const { data, addAccount, updateAccount, archiveAccount, restoreAccount, addTransaction } = useFinance();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [viewingCard, setViewingCard] = useState<Account | null>(null);
@@ -310,16 +311,6 @@ export default function Accounts({ onViewStatement }: { onViewStatement: (acc: A
     window.addEventListener('marketPricesUpdated', resync);
     return () => window.removeEventListener('marketPricesUpdated', resync);
   }, [data.accounts]);
-
-  const handleLiquidate = (acc: Account) => {
-    const currentMonth = getCurrentMonthStr();
-    const bal = calculateBalance(acc, data.transactions, currentMonth);
-    if (bal <= 0) {
-      alert('Account balance is zero.');
-      return;
-    }
-    setPendingTransfer({ fromAccountId: acc.id, amount: bal, triggerTabSwitch: true });
-  };
 
   const accountTypeOptions = [
     { id: 'bank_account', name: 'Bank Account', subtext: 'Savings or Current' },
@@ -515,7 +506,8 @@ export default function Accounts({ onViewStatement }: { onViewStatement: (acc: A
     const el = document.querySelector(`[data-account-id="${CSS.escape(revealTarget.id)}"]`);
     if (!el) return;
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
+    // `inline: 'start'` also turns the group's carousel to the tile, lined up with its snap point.
+    el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center', inline: 'start' });
     // Class toggled directly rather than through render: removing and re-adding it with a reflow
     // between is what restarts the animation on a repeat tap.
     el.classList.remove('account-card-reveal');
@@ -1372,7 +1364,10 @@ export default function Accounts({ onViewStatement }: { onViewStatement: (acc: A
                   <ChevronDown size={14} style={{ color: 'var(--accent)', opacity: 0.6, flexShrink: 0, transition: 'transform 0.2s ease', transform: isCollapsed ? 'rotate(-90deg)' : 'rotate(0deg)' }} />
                 </div>
 
-                {!isCollapsed && <div className="flex-col gap-6">
+                {!isCollapsed && <AccountRail
+                  label={TYPE_LABELS[type] || type.replace('_', ' ')}
+                  itemLabels={grouped[type].map(a => a.name)}
+                >
                   {grouped[type].map(acc => {
                     const todayStr = format(new Date(), 'yyyy-MM-dd');
                     const linkedBank = linkedBankOf(acc, data.accounts);
@@ -1637,15 +1632,6 @@ export default function Accounts({ onViewStatement }: { onViewStatement: (acc: A
                             </div>
 
                             <div className="flex gap-4 align-end">
-                              {(acc.type === 'rewards' || acc.type === 'e_wallet') && (
-                                <button
-                                  className="btn btn-secondary flex align-center gap-2"
-                                  style={{ fontSize: '0.8rem', padding: '0.5rem 1rem' }}
-                                  onClick={() => handleLiquidate(acc)}
-                                >
-                                  <span>Send to Bank</span>
-                                </button>
-                              )}
                               {prevCycleDue !== null ? (
                                 <div className="flex-col gap-1" style={{ alignItems: 'flex-end', textAlign: 'right' }}>
                                   <span className="text-mono text-muted text-xs">PREV BILL</span>
@@ -2031,7 +2017,7 @@ export default function Accounts({ onViewStatement }: { onViewStatement: (acc: A
                       </div>
                     );
                   })}
-                </div>}
+                </AccountRail>}
               </div>
             );
           });

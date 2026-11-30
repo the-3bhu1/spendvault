@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Sideloaded release APKs only. Lets the in-app updater (AppUpdatePlugin) hand a newer APK from
+     GitHub Releases to Android's installer; the user still confirms the install, and allows
+     "Install unknown apps" for SpendVault once. An App Bundle for Google Play swaps this file for
+     src/play/AndroidManifest.xml (see android/app/build.gradle): Play forbids apps updating
+     themselves, and restricts this permission. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+</manifest>

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- The release manifest for a Google Play App Bundle: deliberately empty, so the build has no
+     REQUEST_INSTALL_PACKAGES and the in-app updater stays off (Play updates the app itself). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" />
