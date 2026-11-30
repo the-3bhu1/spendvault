@@ -2389,7 +2389,7 @@ export default function Settings() {
             <div className="card flex-col gap-3" style={{ padding: '1rem' }}>
               <SettingsCardHeader icon={Sparkles} title="Smarter SMS Filter" level="h3" size={20} marginBottom="0.5rem" />
               <span className="text-xs text-muted">
-                When on, bank SMS that pass the on-device keyword detection are sent to Gemini to confirm they're real transactions before logging — dropping EMI offers, promos, and reward-point "credits". OTPs and personal SMS are excluded on-device and never sent. Requires the key above.
+                When on, bank SMS that pass the on-device keyword detection are sent to Gemini to confirm they're real transactions before logging — dropping EMI offers, promos, and reward-point "credits". The same check also reads the SMS to fill in the vendor, amount and type correctly, and picks which of your accounts it's about: for that, your account names and types are sent with it (never balances or card numbers). OTPs and personal SMS are excluded on-device and never sent. Requires the key above.
               </span>
               <div className="flex justify-between row-with-action align-center">
                 <span className="text-sm font-bold">{smsFilterOn ? 'Enabled' : 'Disabled'}</span>

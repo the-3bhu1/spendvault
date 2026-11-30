@@ -193,20 +193,22 @@ object SmsParser {
     }
 
     private fun extractMerchant(text: String, original: String): String? {
-        // Special Case: Axis Bank standalone merchant after IST
-        if (text.contains("axis bank") && text.contains("ist")) {
-            val istIndex = text.indexOf("ist")
-            if (istIndex != -1) {
-                var segment = text.substring(istIndex + 3).trim()
-                val limitIndex = segment.indexOf("avl limit")
-                if (limitIndex != -1) segment = segment.substring(0, limitIndex).trim()
-
-                val blockIndex = segment.indexOf("not you?")
-                if (blockIndex != -1) segment = segment.substring(0, blockIndex).trim()
-
-                if (segment.isNotEmpty() && segment.length > 2) {
-                   return restoreCase(original, segment)
+        // Special Case: Axis Bank puts the merchant right after the transaction time, "... on
+        // 28-11-26 21:12:34 IST at MURALI." (older messages put it on its own line, without the
+        // "at"). Anchored on the time itself, not on any "ist": a bare indexOf found it inside
+        // words like "artist" or "registered". Only the line after the time is the merchant.
+        if (text.contains("axis bank")) {
+            val time = Regex("""\d{1,2}:\d{2}(?::\d{2})?\s*ist\b""").find(text)
+            if (time != null) {
+                var segment = text.substring(time.range.last + 1)
+                for (stop in listOf("avl limit", "avl lmt", "not you?")) {
+                    val i = segment.indexOf(stop)
+                    if (i != -1) segment = segment.substring(0, i)
                 }
+                segment = segment.trim().replace(Regex("""^(?:at|on)\s+"""), "")
+                segment = segment.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty()
+                segment = tidyMerchant(segment)
+                if (segment.length > 2) return restoreCase(original, segment)
             }
         }
 
@@ -256,8 +258,7 @@ object SmsParser {
                 }
             }
 
-            // Cleanup trailing dots or special chars
-            merchant = merchant.replace(Regex("[^a-zA-Z0-9@.\\- ]$"), "").trim()
+            merchant = tidyMerchant(merchant)
 
             // Don't treat "a/c" or "acc" as the merchant if it's just account info
             if (merchant.startsWith("a/c") || merchant.startsWith("acc")) continue
@@ -274,12 +275,21 @@ object SmsParser {
         return null
     }
 
+    // Whitespace (including a line break the bank put mid-name) collapses to one space, and trailing
+    // sentence punctuation goes: "MURALI." is the end of the bank's sentence, not part of the name.
+    // A dot INSIDE stays ("NETFLIX.COM", "Amazon.in").
+    private fun tidyMerchant(merchant: String): String =
+        merchant.replace(Regex("""\s+"""), " ").trim().replace(Regex("""[\s.,;:!\-]+$"""), "").trim()
+
     // Parsing runs on a lowercased copy, but a merchant reads better in the casing the bank sent
     // it ("Cashfree*FLIPKART INTE", not "Cashfree*flipkart inte"). Map the match back onto the
-    // original text; if normalization altered that span (₹/INR, commas) fall back to title case.
+    // original text, letting any run of whitespace stand for the single space the tidy-up left; if
+    // normalization altered that span (₹/INR, commas) fall back to title case.
     private fun restoreCase(original: String, lowered: String): String {
-        val idx = original.lowercase(Locale.ROOT).indexOf(lowered)
-        if (idx >= 0) return original.substring(idx, idx + lowered.length)
+        val pattern = lowered.split(" ").filter { it.isNotEmpty() }.joinToString("""\s+""") { Regex.escape(it) }
+        Regex(pattern, RegexOption.IGNORE_CASE).find(original)?.let { m ->
+            return m.value.replace(Regex("""\s+"""), " ")
+        }
         return lowered.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString() }
     }
 

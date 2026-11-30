@@ -1017,7 +1017,14 @@ autoLogSms). OTPs and personal messages are excluded on-device and never sent an
 messages (e.g. a payment and its confirmation) are de-duplicated. An optional AI second filter
 (Settings → AI Features → "Smarter SMS Filter"; Gemini, opt-in) drops EMI offers, promos, and
 reward-point "credits" before logging; if it errors it
-fails open (keeps the SMS). New SMS appear as a preview queue to confirm before adding, and they
+fails open (keeps the SMS). The same check also READS each SMS it keeps and fixes the prefilled log
+form: the vendor as the bank wrote it (e.g. "MURALI", not "at MURALI."), the transaction amount (not
+the available limit or balance), debit or credit, and which of your accounts it's about, so a
+"Swiggy x HDFC" card spend is not put on the "HDFC" bank account. It only ever uses an amount and a
+vendor that actually appear in the SMS and an account you have; anything else keeps what the
+on-device parser read. A card-number match still wins over its account pick. For this, your account
+names and types go with the SMS (never balances or card numbers). With the filter off, the
+on-device parser fills the form on its own. New SMS appear as a preview queue to confirm before adding, and they
 arrive whether the app is open or closed — with the app on screen the pending card appears live.
 While the AI filter is deciding (a couple of seconds) the Ledger shows one card for the whole batch —
 "Checking 4 SMSes" — never one card per message, so a drain of ten notifications cannot push the

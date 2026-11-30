@@ -1,4 +1,5 @@
 import { getGeminiKey, getCommodityVendor, getGeminiModel } from './GeminiConfig';
+import type { RosterEntry, SmsReading } from './smsAiFill';
 
 // Fetches the vendor's current per-gram BUY price (incl. GST) for gold & silver using
 // Gemini + Google Search grounding. This is an APPROXIMATE source: grounding reads
@@ -203,17 +204,34 @@ Set "vendor_found" to true if you identified live or published digital gold & si
 // SMS are excluded on-device and never reach this function.
 const SMS_CLASSIFY_TIMEOUT_MS = 6000;
 
-export async function classifySmsIsTransaction(rawSms: string): Promise<boolean> {
+// With the filter on, the same call also READS the SMS (amount, debit/credit, vendor, and which of
+// the user's accounts it is about). The answer is raw: smsAiFill.ts decides which parts to trust.
+export async function readSmsWithGemini(rawSms: string, accounts: RosterEntry[]): Promise<SmsReading> {
   const key = await getGeminiKey();
   if (!key) throw new Error('gemini: no key');
 
   const model = getGeminiModel();
+  const accountList = accounts.length
+    ? accounts.map(a => `${a.ref}: ${a.name} (${a.type.replace('_', ' ')}${a.linkedBank ? `, linked to ${a.linkedBank}` : ''})`).join('\n')
+    : '(none)';
   const prompt =
-`You are a strict classifier for bank/payment SMS messages.
-Decide whether the message reports an ACTUAL, COMPLETED movement of real money in or out of the user's own bank account, card, or UPI/wallet balance.
-Return true ONLY for genuine completed debits or credits (money debited/credited/spent/paid/received/withdrawn from the user's account or card).
-Return false for everything else: EMI/loan/"convert to EMI" offers; promotional, marketing, cashback or discount messages; loyalty/reward points or store "wallet credits" that are not real money; bill reminders, due notices, statement-generated notices; failed/declined/pending/requested transactions; and anything ambiguous.
-Respond with ONLY this strict minified JSON and NOTHING else: {"isTransaction":true} or {"isTransaction":false}
+`You read bank/payment SMS messages for a personal expense tracker.
+
+1. isTransaction: decide whether the message reports an ACTUAL, COMPLETED movement of real money in or out of the user's own bank account, card, or UPI/wallet balance.
+true ONLY for genuine completed debits or credits (money debited/credited/spent/paid/received/withdrawn from the user's account or card).
+false for everything else: EMI/loan/"convert to EMI" offers; promotional, marketing, cashback or discount messages; loyalty/reward points or store "wallet credits" that are not real money; bill reminders, due notices, statement-generated notices; failed/declined/pending/requested transactions; and anything ambiguous.
+
+2. When isTransaction is true, also read:
+- amount: the transaction amount as a number, exactly as written in the SMS. NOT an available balance, available limit or outstanding.
+- type: "debit" if money left the user's account or card (spent, paid, debited, sent, withdrawn), "credit" if it came in.
+- merchant: who the money went to or came from, copied exactly as written in the SMS (keep its spelling and capitals), without leading words like "at", "to", "from", "towards" and without trailing punctuation. null if the SMS names nobody.
+- account: which of the user's accounts below the SMS is about, by its ref (e.g. "a2"), using the bank or card named and any card/account digits; a credit card spend belongs to the credit card, a debit card spend to the debit card. null if none clearly matches.
+
+The user's accounts:
+${accountList}
+
+Respond with ONLY strict minified JSON and NOTHING else, e.g.
+{"isTransaction":true,"amount":120,"type":"debit","merchant":"MURALI","account":"a3"} or {"isTransaction":false}
 
 SMS:
 """
@@ -245,12 +263,24 @@ ${rawSms}
   const txt: string = (j?.candidates?.[0]?.content?.parts || [])
     .map((p: any) => p?.text || '').join('');
   const match = txt.match(/\{[\s\S]*\}/);
+  let parsed: Partial<SmsReading> | null;
   try {
-    const parsed = JSON.parse(match ? match[0] : txt);
-    return parsed?.isTransaction === true;
+    parsed = JSON.parse(match ? match[0] : txt) as Partial<SmsReading> | null;
   } catch {
     throw new Error('gemini: unparseable sms classify response');
   }
+  return {
+    isTransaction: parsed?.isTransaction === true,
+    amount: parsed?.amount,
+    type: parsed?.type,
+    merchant: parsed?.merchant,
+    account: parsed?.account,
+  };
+}
+
+/** Just the yes/no half of readSmsWithGemini (the key test in Settings uses it). */
+export async function classifySmsIsTransaction(rawSms: string): Promise<boolean> {
+  return (await readSmsWithGemini(rawSms, [])).isTransaction;
 }
 
 // Lightweight key check for Settings — runs a real classification and reports whether

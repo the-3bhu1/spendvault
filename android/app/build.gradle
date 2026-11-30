@@ -152,6 +152,11 @@ android {
     // REQUEST_INSTALL_PACKAGES (src/release/AndroidManifest.xml). An App Bundle is for Google Play,
     // which forbids that, so a bundle build uses an empty release manifest instead. Both build routes
     // (local and Docker) make the bundle with `bundleRelease`, which is what is matched here.
+    // Local unit tests run on the JVM, where android.util.Log is a stub that throws; SmsParser logs
+    // as it parses, so let those calls return defaults instead.
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
     sourceSets {
         release {
             manifest.srcFile(isPlayBundle ? 'src/play/AndroidManifest.xml' : 'src/release/AndroidManifest.xml')

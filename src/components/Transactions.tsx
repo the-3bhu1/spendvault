@@ -567,7 +567,10 @@ export default function Transactions() {
       const cardMatch = sourceIdentifier
         ? data.accounts.find(a => a.cardDetails?.cardNumber?.endsWith(sourceIdentifier))
         : undefined;
-      const matchedAccount = cardMatch ?? data.accounts.find(a => {
+      // Gemini's pick (Smarter SMS Filter) sits between the two: card digits are exact, but a bank
+      // name alone can't tell "Swiggy x HDFC" from "HDFC" or "HDFC Debit".
+      const aiMatch = tx.aiAccountId ? data.accounts.find(a => a.id === tx.aiAccountId && !a.archived) : undefined;
+      const matchedAccount = cardMatch ?? aiMatch ?? data.accounts.find(a => {
         const normalizedSourceName = source.toLowerCase().replace(/\s+bank$/i, '').trim();
         const normalizedAccountName = a.name.toLowerCase().replace(/\s+bank$/i, '').trim();
         return normalizedAccountName.includes(normalizedSourceName) || normalizedSourceName.includes(normalizedAccountName);

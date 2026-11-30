@@ -1,7 +1,8 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import type { Account, CashbackStatement, FinanceData, Transaction, User, SplitEvent, RecurringBill, Debt, DebtTransaction, InstantCashbackLeg } from './types';
 import { BUILT_IN_ACCOUNT_TYPES, isOffsetTypeAlias } from './types';
-import { classifySmsIsTransaction } from './services/GeminiService';
+import { readSmsWithGemini } from './services/GeminiService';
+import { applySmsReading, buildAccountRoster } from './services/smsAiFill';
 import { clearChatHistory } from './services/ChatHistoryService';
 import { decryptSecret, encryptSecret, openAccounts, sealAccounts } from './services/cardSecrets';
 import {
@@ -29,6 +30,9 @@ export interface PendingSmsTransaction {
   // describe the same money movement and must not be double-counted.
   eventGroupId?: string;
   relationKind?: SmsRelationKind;
+  /** The account Gemini read the SMS as being about (Smarter SMS Filter on), already checked to
+   *  be one of the user's. The log form prefers a card-digit match, then this, then a name match. */
+  aiAccountId?: string;
 }
 
 /** One SMS sitting in the Gemini second filter, or the verdict of one that has been through it.
@@ -202,6 +206,8 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
   // Always-current snapshot of the user, so the async SMS second filter can read the
   // latest aiSmsFilter opt-in without being captured in a stale closure.
   const userRef = useRef<User | undefined>(undefined);
+  // The same for accounts: the filter also asks Gemini which account an SMS is about.
+  const accountsRef = useRef<Account[]>([]);
 
   // Synchronous enqueue primitive: dedup + related-leg linking + append.
   const enqueueSms = (tx: PendingSmsTransaction) => {
@@ -314,9 +320,12 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
 
   // Optional Gemini second filter. When the user has opted in (aiSmsFilter) and a shared
   // Gemini key is configured, ask Gemini whether the SMS is a real transaction before
-  // queuing it. Fail open — any API/network/timeout error lets the SMS through so a genuine
+  // queuing it, and let the same answer correct the parser's amount, type and vendor and pick
+  // the account (smsAiFill.ts checks each before it is used). Fail open — any
+  // API/network/timeout error lets the SMS through as the parser read it, so a genuine
   // transaction is never silently lost. OTPs are already excluded on-device (SmsParser.kt).
-  const addToSmsQueue = async (tx: PendingSmsTransaction) => {
+  const addToSmsQueue = async (incoming: PendingSmsTransaction) => {
+    let tx = incoming;
     if (userRef.current?.aiSmsFilter) {
       // Announce the wait before starting it. The classify call takes 2-5s, which is long
       // enough that a user arriving from the notification would otherwise see an unchanged
@@ -324,8 +333,9 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
       const id = `scr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
       setSmsScreening(prev => [...prev, { id, status: 'screening' }]);
       try {
-        const ok = await classifySmsIsTransaction(tx.raw);
-        if (!ok) {
+        const roster = buildAccountRoster(accountsRef.current);
+        const reading = await readSmsWithGemini(tx.raw, roster.entries);
+        if (!reading.isTransaction) {
           console.log("SpendVaultSms: Gemini second filter rejected an SMS as non-transaction");
           // Don't just vanish: the placeholder turns into a verdict and retires itself, so the
           // user learns the SMS was judged and dropped rather than being left waiting for a
@@ -333,6 +343,7 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
           setSmsScreening(prev => prev.map(s => (s.id === id ? { ...s, status: 'rejected' } : s)));
           return;
         }
+        tx = applySmsReading(tx, reading, roster);
       } catch (e) {
         console.error("SpendVaultSms: Gemini second filter failed, failing open:", e);
       }
@@ -1086,6 +1097,10 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
   useEffect(() => {
     userRef.current = data.user;
   }, [data.user]);
+
+  useEffect(() => {
+    accountsRef.current = data.accounts;
+  }, [data.accounts]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', data.theme || 'dark');
