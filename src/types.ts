@@ -145,6 +145,28 @@ export interface BalanceEditEntry {
   newBalance: number;
 }
 
+/** One statement as the bank printed it (see Account.bankStatements). Dates are yyyy-MM-dd. */
+export interface BankStatementRecord {
+  /** Due in total, including anything carried over from the previous statement. */
+  totalDue: number;
+  minDue?: number;
+  dueDate?: string;
+  statementDate: string;
+  periodStart?: string;
+  periodEnd?: string;
+  /** Carried over from the previous statement, when the statement makes it derivable. */
+  carried?: number;
+  /** New charges this statement billed: totalDue less `carried`. What the app's figure is compared with. */
+  billed: number;
+  source: 'gmail';
+  /** Gmail message id, so a re-fetch of the same email is recognised. */
+  messageId: string;
+  fetchedAt: string;
+  /** True when nothing was logged for the cycle, so this figure was also written into
+   *  statementAdjustments to serve as the statement amount. */
+  autoApplied?: boolean;
+}
+
 export interface Account {
   id: string;
   name: string;
@@ -223,6 +245,10 @@ export interface Account {
    *  and the printed bill is the authority. An entry here wins over the derived figure for that
    *  cycle and nothing else; clearing it hands the cycle back to statementRounding. */
   statementAdjustments?: Record<string, number>;
+  /** The bank's own statement figures per cycle ('YYYY-MM'), read from its statement email by
+   *  GmailStatementService. Kept beside, never instead of, the app's derived figure: the statement
+   *  screen compares the two and says what's missing. */
+  bankStatements?: Record<string, BankStatementRecord>;
   cashbackDestinationAccountId?: string;
   rewardUnit?: string;
   pointsConversionRate?: number;

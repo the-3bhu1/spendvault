@@ -5,7 +5,7 @@ import { CustomPicker } from './CustomPicker';
 import RollingNumber from './RollingNumber';
 import {
   getBillingCycleForDate, getCardGradients, formatBillingCycleRange, affectsRupeeBalance, issuerMarkOf,
-  getAppliedBillingCycle, formatCurrency,
+  getAppliedBillingCycle, formatCurrency, getBillingCycleDates,
 } from '../utils';
 import { useCycleMove } from '../hooks/useCycleMove';
 import { CycleLedgerRow, CycleMoveSheet, CycleMoveToast } from './CycleMove';
@@ -18,6 +18,9 @@ import { useFinance } from '../FinanceContext';
 import { getCardCycleFigures, getCardDues, cycleStatus, isCycleOverdue, CYCLE_STATUS_LABEL } from '../services/CardDuesService';
 import { useLongPress } from '../hooks/useLongPress';
 import { StatementAdjustSheet } from './StatementAdjust';
+import { BankStatementNote } from './BankStatementNote';
+import { LogTransactionForm } from './LogTransactionForm';
+import { BANK_PROFILES, reconcileStatement, statementIssuerOf } from '../services/GmailStatementService';
 
 interface AccountStatementProps {
   account: Account;
@@ -144,6 +147,11 @@ export default function AccountStatement({ account, transactions, onClose, initi
     figures,
     isCycleOverdue(getCardDues(acc, transactions), selectedCycle, figures.due)
   );
+
+  // The bank's own statement for this cycle, read from Gmail, held against the logs.
+  const bankRecord = acc.bankStatements?.[selectedCycle];
+  const bankIssuer = statementIssuerOf(acc);
+  const [missingSpend, setMissingSpend] = useState<number | null>(null);
 
   // Hold the figure to correct it by hand — the same gesture the ledger rows below use to move a
   // charge.
@@ -441,6 +449,14 @@ export default function AccountStatement({ account, transactions, onClose, initi
                 {stillDue > 0 && ` · ${formatCurrency(stillDue)} still due`}
               </span>
             )}
+            {bankRecord && (
+              <BankStatementNote
+                record={bankRecord}
+                result={reconcileStatement(bankRecord, figures)}
+                bankLabel={bankIssuer ? BANK_PROFILES[bankIssuer].label : 'your bank'}
+                onLogMissing={setMissingSpend}
+              />
+            )}
           </div>
 
           {cycleTxs.length > 0 && (
@@ -526,6 +542,21 @@ export default function AccountStatement({ account, transactions, onClose, initi
       )}
 
       {undoState && <CycleMoveToast message={undoState.message} onUndo={undoCycleMove} />}
+
+      {/* "Log missing spend": the gap between the bank's statement and the logs, as a spend on this
+          card dated on the cycle's last day so it lands in the cycle being viewed. */}
+      {missingSpend !== null && (
+        <LogTransactionForm
+          initialData={{
+            date: format(getBillingCycleDates(selectedCycle, statementDay).endDate, 'yyyy-MM-dd'),
+            description: 'Missing spend (from bank statement)',
+            amount: missingSpend,
+            accountId: acc.id,
+            type: 'debit',
+          }}
+          onClose={() => setMissingSpend(null)}
+        />
+      )}
 
       {adjusting && (
         <StatementAdjustSheet

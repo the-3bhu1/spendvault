@@ -513,6 +513,19 @@ A card has a statement day and a due day.
   Banks do not always round the way they say they do, and the printed bill wins. It changes THAT
   cycle only — every other cycle keeps following the card's rounding rule — and once set the sheet
   offers "Reset to <calculated figure>" to drop the override again.
+- Statements from Gmail (Android app; HDFC, Axis and Jupiter/CSB Edge cards): Settings → Gmail
+  Statements → "Connect Gmail" (read-only access; everything stays on the phone). HDFC and Jupiter
+  send the amount only inside a locked PDF, so also save the statement password there: the first four
+  letters of your name as on the card plus your birthday as DDMM (stored encrypted, never in a
+  backup). The app then looks for each card's statement email on its statement day, and keeps
+  retrying for about four days in case the email is late; a card with no statement day is checked
+  daily. "Fetch now" checks every card over the last ~70 days. On that card's statement screen a note
+  under the Statement Amount compares the bank's figure with your logs: "Matches your bank's
+  statement"; "₹X of spends missing" with a "Log ₹X missing spend" button (opens the log form for that
+  card, dated on the cycle's last day); "your logs come to ₹X more" (look for a duplicate, or a
+  refund/cashback not logged); or, when nothing was logged for that cycle, the bank's figure is used
+  as the statement amount automatically. The note also shows the bank's total due (including any
+  balance carried over), minimum due and due date. Other banks' cards show "can't be read yet".
 - Where a statement stands is said in one word, the same word on the Statements list and on the
   statement screen: "Nothing billed" (an unused month), "Overdue", "Overpaid" (more was paid against
   it than it billed — the money sits as credit on the card), "Settled", "Partially paid", "Unpaid",

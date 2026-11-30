@@ -22,6 +22,7 @@ import AccountStatement from './components/AccountStatement';
 import AppTour from './components/AppTour';
 import BillAlertBanner from './components/BillAlertBanner';
 import { UpdatePrompt } from './components/UpdatePrompt';
+import { GmailStatementSync } from './components/GmailStatementSync';
 import type { Account } from './types';
 import SmsReader from './services/SmsService';
 import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
@@ -556,6 +557,8 @@ function App() {
       {/* A newer SpendVault on GitHub Releases (sideloaded Android builds only). Held back while a
           tour runs, so the two never stack; the next resume checks again. */}
       {!activeTour && <UpdatePrompt />}
+      {/* Statement figures from Gmail for cards whose statement is due (no UI). */}
+      {!activeTour && <GmailStatementSync />}
 
       {/* No `isAuthenticated` guard here: reaching this render means `needsAuth` was false above,
           so the vault is already unlocked. Gating on `isAuthenticated` instead meant users without

@@ -20,6 +20,9 @@ import { minifyPayload, expandPayload } from '../services/backupCodec';
 import { stripCardSecrets } from '../services/cardSecrets';
 import { APP_VERSION, PRIVACY_POLICY_URL, SUPPORT_EMAIL } from '../utils';
 import { getUpdateSupport, requestUpdateCheck } from '../services/AppUpdateService';
+import { GmailSettings } from './GmailSettings';
+import { isGmailAvailable } from '../services/GmailAuth';
+import { useGmailState } from '../hooks/useStatementSync';
 import { BUILT_IN_ACCOUNT_TYPES, isOffsetTypeAlias } from '../types';
 
 const GridButton = ({ icon: Icon, label, onClick }: { icon: React.ElementType, label: string, onClick?: () => void }) => (
@@ -116,10 +119,11 @@ export default function Settings() {
   const [tagHint, setTagHint] = useState('');
   const [editingTag, setEditingTag] = useState<string | null>(null);
   const [editTagValue, setEditTagValue] = useState('');
-  const [activeView, setActiveView] = useState<'main' | 'categories' | 'accountTypes' | 'tags' | 'theme' | 'export' | 'import' | 'clear' | 'help' | 'about' | 'profile' | 'oem' | 'aiFeatures' | 'commodity' | 'logos'>('main');
+  const [activeView, setActiveView] = useState<'main' | 'categories' | 'accountTypes' | 'tags' | 'theme' | 'export' | 'import' | 'clear' | 'help' | 'about' | 'profile' | 'oem' | 'aiFeatures' | 'commodity' | 'logos' | 'gmail'>('main');
   // Settings → About's "Check for updates" shows only on a build that can update itself (a
   // sideloaded release APK; see AppUpdateService.ts).
   const [canSelfUpdate, setCanSelfUpdate] = useState(false);
+  const gmailState = useGmailState();
   useEffect(() => { void getUpdateSupport().then(s => setCanSelfUpdate(s.selfUpdate)); }, []);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -129,7 +133,7 @@ export default function Settings() {
   const touchStartY = useRef<number>(0);
   const savedScrollPos = useRef<number>(0);
 
-  const navigateTo = (view: 'categories' | 'accountTypes' | 'tags' | 'theme' | 'export' | 'import' | 'clear' | 'help' | 'about' | 'profile' | 'oem' | 'aiFeatures' | 'commodity' | 'logos') => {
+  const navigateTo = (view: 'categories' | 'accountTypes' | 'tags' | 'theme' | 'export' | 'import' | 'clear' | 'help' | 'about' | 'profile' | 'oem' | 'aiFeatures' | 'commodity' | 'logos' | 'gmail') => {
     const appRoot = document.querySelector('.app-root');
     if (appRoot) savedScrollPos.current = (appRoot as HTMLElement).scrollTop;
     setActiveView(view);
@@ -2486,6 +2490,12 @@ export default function Settings() {
         </div>
       </SubviewWrapper>
     );
+  } else if (activeView === 'gmail') {
+    viewContent = (
+      <SubviewWrapper title="Gmail Statements" onBack={() => setActiveView('main')}>
+        <GmailSettings />
+      </SubviewWrapper>
+    );
   } else if (activeView === 'logos') {
     const logoDirty = logoTokenInput.trim() !== '';
     viewContent = (
@@ -2729,6 +2739,14 @@ export default function Settings() {
                   active={geminiKeySaved}
                   onClick={() => navigateTo('aiFeatures')}
                 />
+                {isGmailAvailable() && data.accounts.some(a => a.type === 'credit_card' && !a.archived) && (
+                  <GridToggleButton
+                    icon={Mail}
+                    label="Gmail Statements"
+                    active={gmailState.connected}
+                    onClick={() => navigateTo('gmail')}
+                  />
+                )}
                 {hasCommodity && (
                   <GridToggleButton
                     icon={Cuboid}

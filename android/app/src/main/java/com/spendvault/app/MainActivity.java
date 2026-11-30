@@ -11,6 +11,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(CardScanPlugin.class);
         registerPlugin(CardSecretPlugin.class);
         registerPlugin(AppUpdatePlugin.class);
+        registerPlugin(GmailAuthPlugin.class);
         super.onCreate(savedInstanceState);
     }
 
