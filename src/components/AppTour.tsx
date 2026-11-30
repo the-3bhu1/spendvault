@@ -110,9 +110,12 @@ export default function AppTour({ tourType, activeTab, setActiveTab, isHubOpen, 
       },
       {
         title: "Your Accounts Vault",
-        description: "Manage bank savings, credit cards, e-wallets, or NCMC travel cards. This shows your current balances and statement due tracking. Tap + Card on a bank account to add its debit card: spends on the card come out of that bank's balance. Tap a linked card's name to jump to its own tile.",
+        description: "Manage bank savings, credit cards, e-wallets, or NCMC travel cards. This shows your current balances and statement due tracking. Each account type is a row of cards: swipe sideways through it, or tap a dot to jump to a card. Tap + Card on a bank account to add its debit card: spends on the card come out of that bank's balance. Tap a linked card's name to jump to its own tile.",
         selector: ".tour-first-account",
         tab: "accounts",
+        // The groups are swipe rows that keep where they were left (the screen stays mounted), so the
+        // first account can be scrolled out of its row; turn every row back to its start first.
+        actionBefore: () => document.querySelectorAll('.account-rail').forEach(r => { (r as HTMLElement).scrollLeft = 0; }),
         icon: Eye
       },
       {

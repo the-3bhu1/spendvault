@@ -35,11 +35,20 @@ Rupees (₹). The app is also packaged for Android/iOS via Capacitor.
 - The Hub opens: Group Splits, Lending & Borrowing, Bills, and Smart Insights — the features with no
   tab and no plaque of their own. Rewards and Wealth are NOT in the Hub: Wealth is a Dashboard plaque
   and Rewards is a category inside Cards (also a Dashboard plaque).
+- App updates (Android app installed from an APK): once a day the app checks for a newer version and,
+  if there is one, offers it with a short list of what's new. Update downloads it and opens Android's
+  installer; the first time, Android asks you to allow "Install unknown apps" for SpendVault. Your data
+  stays as it is. "Later" asks again the next day. To check on demand: Settings → App About → "Check
+  for updates". Versions installed from Google Play are updated by Play instead.
 - Feature tours: the first time you open Cards or Wealth from its Dashboard plaque, the first time you
   open a Hub feature, and at first launch, a one-time guided tour runs using temporary sample data,
   which is then cleared. Tours can't currently be replayed.
 
 # Accounts
+- Each account-type group is a swipeable row of account cards: swipe left/right to move between that
+  group's accounts, with the next card peeking in at the edge. The dots under a row show which card
+  you're on (and "2 / 6"); tap a dot to jump straight to that card. A group with one account shows
+  its single card at full width.
 - Tap any account-type heading to collapse or expand that group; the Archived section at the bottom
   starts collapsed and opens the same way.
 - Scrolled more than about one screen down, an ↑ button appears at the bottom right, above the nav
@@ -62,7 +71,9 @@ Rupees (₹). The app is also packaged for Android/iOS via Capacitor.
   cashback rates still apply to spends logged via it, and its delayed cashback is credited into the
   bank. The Transactions account filter for the card shows every spend made via it.
 - On Accounts, a linked card shows only "VIA CARD · <month>" (net spent through the card this month)
-  with "From <bank>" under it, not the bank's balance; the bank's own card lists its linked "DEBIT CARD(S)"
+  on the left and "LINKED TO <bank>" on the right, not the bank's balance; its CARD button sits in a
+  shaded row of its own at the bottom, the same layout as a standalone card like TIDE (whose CARD
+  button shares the TRAVEL WALLET row when it has one). The bank's own card lists its linked "DEBIT CARD(S)"
   ("None linked" if there are none) beside a "+ CARD" button. Up to two card names are shown; more
   are summarised as "+ N more". Tapping a card name there scrolls to that debit card's own tile
   (opening the Debit Cards group if it was collapsed) and briefly outlines it.
@@ -80,6 +91,8 @@ An account is any place money sits or is owed. Built-in types:
   debit_card linked to a bank account has no balance of its own; see "Linking a debit card" above.
 - credit_card — a debit (spend) INCREASES the outstanding balance; a credit (payment) reduces it.
   Credit cards have an optional credit limit field (displayed on the account card as "Card Limit").
+  A credit card that earns points (Jupiter's Jewels) shows its points balance on that same line, at the
+  right ("Jewels: 2078"), so every credit card tile is the same height.
 - stocks / mutual_funds — investments; track invested value and units/shares and current value.
   These are the internal keys; in the Account Type picker the user SEES "Stocks" and "Mutual Funds",
   and the Accounts tab groups them under "Stocks & Investments" and "Mutual Funds". Always answer
@@ -188,8 +201,6 @@ Actions (each account is a card on the Accounts tab):
 - No card field is required and a partial card is fine (e.g. number and name but no CVV), but a field
   that IS filled must be valid: a 16-digit number (15 for Amex), a 3-digit CVV (4 for Amex), and an
   expiry with BOTH month and year, month 01–12. Saving is blocked until a filled field is valid.
-- Send to Bank: rewards and e-wallet accounts have a "Send to Bank" button that transfers their full
-  balance to a bank account (in rupees — a wallet counted in a unit sends what that unit is worth).
 - Refresh a holding's price: stock/fund/commodity cards have a per-holding Fetch/Refresh button.
 Opening balances are stored per month ('YYYY-MM'); editing one applies from that month forward.
 
@@ -600,6 +611,13 @@ first three, and that hero, are about CREDIT cards only:
    cashback RECEIVED this month and all-time — the Cashback credits that landed on the card. A
    debit card that pays cashback straight back onto itself (TIDE does) has no pending rewards, so
    it doesn't appear under Rewards; its cashback lives here.
+   At the bottom, TRANSACTIONS (with a count) lists the card's own transactions, newest first, under
+   month headings that carry each month's net through the card. For a LINKED card that is only the
+   purchases made with the card (logged on the bank "via" it), not everything on the bank; for a
+   STANDALONE card it is everything on the card: spends, top-ups and travel-wallet rides. The first
+   10 show, and 10 more load each time you scroll near the end, until it reads "All N transactions".
+   The rows are read-only here; edit a transaction from the ledger. "Nothing logged with this card yet"
+   when there are none.
 Tapping a tile in Credit Cards opens that card's SUMMARY SCREEN — the card as a whole rather than any one
 month: its name, network and last four digits, its outstanding with the billed/unbilled split, credit
 utilisation and when the bill is due; a "View card" button that opens the rotatable card; what the card

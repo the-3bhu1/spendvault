@@ -28,6 +28,7 @@ import type { ScannedCard } from '../services/CardNfcService';
 import { isCardScanAvailable, scanCardWithCamera, CARD_SCAN_ERROR_TEXT } from '../services/CardScanService';
 import type { CardScanErrorCode } from '../services/CardScanService';
 import { hapticTap } from '../utils/haptics';
+import { AccountRail } from './AccountRail';
 
 
 /**
@@ -149,7 +150,7 @@ function PriceNotLoaded({ label, failedText, fetchText, isFailed, isRefreshing, 
 }
 
 export default function Accounts({ onViewStatement }: { onViewStatement: (acc: Account) => void }) {
-  const { data, setPendingTransfer, addAccount, updateAccount, archiveAccount, restoreAccount, addTransaction } = useFinance();
+  const { data, addAccount, updateAccount, archiveAccount, restoreAccount, addTransaction } = useFinance();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [viewingCard, setViewingCard] = useState<Account | null>(null);
@@ -310,16 +311,6 @@ export default function Accounts({ onViewStatement }: { onViewStatement: (acc: A
     window.addEventListener('marketPricesUpdated', resync);
     return () => window.removeEventListener('marketPricesUpdated', resync);
   }, [data.accounts]);
-
-  const handleLiquidate = (acc: Account) => {
-    const currentMonth = getCurrentMonthStr();
-    const bal = calculateBalance(acc, data.transactions, currentMonth);
-    if (bal <= 0) {
-      alert('Account balance is zero.');
-      return;
-    }
-    setPendingTransfer({ fromAccountId: acc.id, amount: bal, triggerTabSwitch: true });
-  };
 
   const accountTypeOptions = [
     { id: 'bank_account', name: 'Bank Account', subtext: 'Savings or Current' },
@@ -515,7 +506,8 @@ export default function Accounts({ onViewStatement }: { onViewStatement: (acc: A
     const el = document.querySelector(`[data-account-id="${CSS.escape(revealTarget.id)}"]`);
     if (!el) return;
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
+    // `inline: 'start'` also turns the group's carousel to the tile, lined up with its snap point.
+    el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center', inline: 'start' });
     // Class toggled directly rather than through render: removing and re-adding it with a reflow
     // between is what restarts the animation on a repeat tap.
     el.classList.remove('account-card-reveal');
@@ -1372,7 +1364,10 @@ export default function Accounts({ onViewStatement }: { onViewStatement: (acc: A
                   <ChevronDown size={14} style={{ color: 'var(--accent)', opacity: 0.6, flexShrink: 0, transition: 'transform 0.2s ease', transform: isCollapsed ? 'rotate(-90deg)' : 'rotate(0deg)' }} />
                 </div>
 
-                {!isCollapsed && <div className="flex-col gap-6">
+                {!isCollapsed && <AccountRail
+                  label={TYPE_LABELS[type] || type.replace('_', ' ')}
+                  itemLabels={grouped[type].map(a => a.name)}
+                >
                   {grouped[type].map(acc => {
                     const todayStr = format(new Date(), 'yyyy-MM-dd');
                     const linkedBank = linkedBankOf(acc, data.accounts);
@@ -1588,27 +1583,25 @@ export default function Accounts({ onViewStatement }: { onViewStatement: (acc: A
                             )}
                           </div>
                         ) : linkedBank ? (
-                          <div className="flex justify-between gap-4" style={{ padding: '0.85rem 1rem', alignItems: 'flex-end' }}>
+                          // Laid out like an unlinked debit card's tile (figure left, second figure
+                          // right, Card button in its own row below) so every debit card in the row
+                          // reads the same way. The right side names the bank the money comes from.
+                          <div className="flex justify-between align-start gap-4" style={{ padding: '0.85rem 1rem' }}>
                             <div className="flex-col gap-1" style={{ minWidth: 0 }}>
                               <span className="text-mono text-muted text-xs">VIA CARD · {format(new Date(), 'MMM').toUpperCase()}</span>
                               <span className="text-serif" style={{ fontSize: '1.8rem', color: 'var(--text-primary)', lineHeight: '1.2' }}>
                                 {formatCurrency(cardMonthSpend)}
                               </span>
-                              <span className="text-muted text-xs truncate">From {linkedBank.name}</span>
                             </div>
-                            {!acc.isNcmcEnabled && acc.cardDetails?.cardNumber && (
-                              <button
-                                className="btn btn-secondary flex align-center gap-2"
-                                style={{ fontSize: '0.7rem', padding: '0.4rem 0.8rem', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: 700, color: 'var(--accent)', flexShrink: 0 }}
-                                onClick={() => setViewingCard(acc)}
-                              >
-                                <CreditCard size={14} />
-                                <span>Card</span>
-                              </button>
-                            )}
+                            <div className="flex-col gap-1" style={{ alignItems: 'flex-end', textAlign: 'right', minWidth: 0, maxWidth: '50%' }}>
+                              <span className="text-mono text-muted text-xs">LINKED TO</span>
+                              <span className="text-serif truncate" style={{ fontSize: '1.4rem', color: 'var(--text-secondary)', marginTop: '0.1rem', maxWidth: '100%' }}>
+                                {linkedBank.name}
+                              </span>
+                            </div>
                           </div>
                         ) : (
-                          <div className="flex justify-between align-start" style={{ padding: '0.85rem 1rem' }}>
+                          <div className="flex justify-between align-start" style={{ padding: '0.85rem 1rem', flexWrap: 'wrap' }}>
                             <div className="flex-col gap-1">
                               <span className="text-mono text-muted text-xs">
                                 {acc.isNcmcEnabled ? 'PAYMENTS BALANCE' : acc.type === 'credit_card' ? 'UNBILLED' : 'TOTAL BALANCE'}
@@ -1631,21 +1624,9 @@ export default function Accounts({ onViewStatement }: { onViewStatement: (acc: A
                                   formatCurrency(bal)
                                 )}
                               </span>
-                              {acc.type === 'credit_card' && acc.creditLimit ? (
-                                <span className="text-muted text-xs" style={{ marginTop: '0.65rem' }}>Card Limit: {formatCurrency(acc.creditLimit)}</span>
-                              ) : null}
                             </div>
 
                             <div className="flex gap-4 align-end">
-                              {(acc.type === 'rewards' || acc.type === 'e_wallet') && (
-                                <button
-                                  className="btn btn-secondary flex align-center gap-2"
-                                  style={{ fontSize: '0.8rem', padding: '0.5rem 1rem' }}
-                                  onClick={() => handleLiquidate(acc)}
-                                >
-                                  <span>Send to Bank</span>
-                                </button>
-                              )}
                               {prevCycleDue !== null ? (
                                 <div className="flex-col gap-1" style={{ alignItems: 'flex-end', textAlign: 'right' }}>
                                   <span className="text-mono text-muted text-xs">PREV BILL</span>
@@ -1671,6 +1652,21 @@ export default function Accounts({ onViewStatement }: { onViewStatement: (acc: A
                                 </div>
                               )}
                             </div>
+                            {/* One line under both figures: the limit on the left and, for a card that
+                                earns points, its points balance on the right. The points used to get a
+                                row of their own at the bottom, which made exactly those cards taller
+                                than the rest of the Credit Cards row. */}
+                            {acc.type === 'credit_card' && (acc.creditLimit || (acc.isCashbackEnabled && acc.rewardType === 'points' && acc.rewardUnit)) ? (
+                              <div className="flex justify-between align-center row-with-action" style={{ flexBasis: '100%', marginTop: '0.65rem', gap: '0.75rem' }}>
+                                <span className="text-muted text-xs">{acc.creditLimit ? `Card Limit: ${formatCurrency(acc.creditLimit)}` : ''}</span>
+                                {acc.isCashbackEnabled && acc.rewardType === 'points' && acc.rewardUnit && (
+                                  // Worded and set exactly like the limit beside it: the two are one line.
+                                  <span className="text-muted text-xs" style={{ flexShrink: 0 }}>
+                                    {acc.rewardUnit}: {calculateBalance(acc, data.transactions, currentMonth, false, true, data.cashbackStatements)}
+                                  </span>
+                                )}
+                              </div>
+                            ) : null}
                           </div>
                         )}
 
@@ -1745,8 +1741,10 @@ export default function Accounts({ onViewStatement }: { onViewStatement: (acc: A
                           </div>
                         )}
 
-                        {acc.type === 'debit_card' && !linkedBank && !acc.isNcmcEnabled && acc.cardDetails?.cardNumber && (
-                          <div className="flex justify-end align-center gap-4" style={{ padding: '0.65rem 1rem', borderTop: '1px solid var(--border-color)' }}>
+                        {/* Every debit card's Card button sits in its own bottom row, shaded like the
+                            travel-wallet row an NCMC card carries it in (that row has it already). */}
+                        {acc.type === 'debit_card' && !acc.isNcmcEnabled && acc.cardDetails?.cardNumber && (
+                          <div className="flex justify-end align-center gap-4" style={{ padding: '0.65rem 1rem', borderTop: '1px solid var(--border-color)', backgroundColor: 'var(--bg-hover)' }}>
                             <button
                               className="btn btn-secondary flex align-center gap-2"
                               style={{ fontSize: '0.7rem', padding: '0.4rem 0.8rem', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: 700, color: 'var(--accent)' }}
@@ -1800,7 +1798,7 @@ export default function Accounts({ onViewStatement }: { onViewStatement: (acc: A
                           </div>
                         )}
 
-                        {acc.isCashbackEnabled && acc.rewardType === 'points' && acc.rewardUnit && (
+                        {acc.type !== 'credit_card' && acc.isCashbackEnabled && acc.rewardType === 'points' && acc.rewardUnit && (
                           <div className="flex justify-between row-with-action align-center" style={{ padding: '0.65rem 1rem', borderTop: '1px solid var(--border-color)', backgroundColor: 'var(--bg-hover)' }}>
                             <span className="text-mono text-muted text-xs" style={{ textTransform: 'uppercase', fontWeight: 800 }}>{acc.rewardUnit}</span>
                             <span className="text-serif" style={{ color: 'var(--accent)', fontSize: '1.2rem', fontWeight: 700 }}>
@@ -2031,7 +2029,7 @@ export default function Accounts({ onViewStatement }: { onViewStatement: (acc: A
                       </div>
                     );
                   })}
-                </div>}
+                </AccountRail>}
               </div>
             );
           });

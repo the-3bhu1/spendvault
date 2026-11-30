@@ -34,34 +34,18 @@ const formatCycleAmount = (amount: number, font = 'serif') => {
 };
 
 /**
- * One charge on a statement. Long-pressable when its cycle is observed rather than decided, and
- * tagged when the press has either already been used or is worth offering.
+ * One transaction as a statement lists it: category icon, description, category, amount and date.
+ * Plain by itself; CycleLedgerRow adds the statement's long-press and its tag, and the debit card
+ * screen lists a card's transactions with it as is.
  */
-export const CycleLedgerRow: React.FC<{
+export const LedgerRow: React.FC<{
   tx: Transaction;
-  statementDay: number;
-  /** The cycle being looked at — decides whether the "may settle next" hint applies. */
-  selectedCycle: string;
   /** Staggers the row's entrance. */
   index: number;
-  press: CyclePressHandlers;
-}> = ({ tx, statementDay, selectedCycle, index, press }) => {
-  const naturalCycle = getNaturalBillingCycle(tx, statementDay);
-  const appliedCycle = getAppliedBillingCycle(tx, statementDay);
-  // Already moved by hand: say where it came from, so a 15 Aug row sitting among September's dates
-  // reads as deliberate rather than as a sorting bug.
-  //
-  // Both tags track the gesture exactly: a row that can't be long-pressed must not be marked, or the
-  // mark points at a control that isn't there. A CC payment sitting outside its date's cycle is not a
-  // correction needing explanation — it's the normal result of "Apply Payment To", chosen when the
-  // payment was logged, so tagging it told the person who set it something they already knew.
-  const isMoved = canMoveCycle(tx) && appliedCycle !== naturalCycle;
-  // Near enough to this cycle's cut that the bank may post it after the statement generates. Doubles
-  // as the affordance — an unmarked long-press is undiscoverable.
-  const nearCut = canMoveCycle(tx) && !isMoved
-    && naturalCycle === selectedCycle
-    && isNearStatementCut(tx.date, statementDay);
-
+  /** A small tag after the category (the statement's "from Aug" / "may settle next"). */
+  tag?: React.ReactNode;
+  press?: Partial<CyclePressHandlers>;
+}> = ({ tx, index, tag, press }) => {
   return (
     <div
       className="flex justify-between align-center fade-in"
@@ -96,30 +80,7 @@ export const CycleLedgerRow: React.FC<{
           <span style={{ fontWeight: 600, fontSize: '0.95rem', color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'block' }}>{tx.description}</span>
           <div className="flex align-center" style={{ gap: '0.4rem', minWidth: 0 }}>
             <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{tx.category.toLowerCase()}</span>
-            {(isMoved || nearCut) && (
-              <span
-                className="text-mono uppercase"
-                style={{
-                  fontSize: '0.58rem',
-                  letterSpacing: '0.4px',
-                  whiteSpace: 'nowrap',
-                  flexShrink: 0,
-                  padding: '0.08rem 0.35rem',
-                  borderRadius: '4px',
-                  color: isMoved ? 'var(--accent)' : 'var(--text-secondary)',
-                  background: 'var(--bg-hover)',
-                  // Dashed while it's only a possibility; solid once you've decided.
-                  border: isMoved
-                    ? '1px solid var(--accent)'
-                    : '1px dashed var(--border-color)',
-                  opacity: isMoved ? 0.95 : 0.75,
-                }}
-              >
-                {isMoved
-                  ? `from ${format(parseISO(`${naturalCycle}-01`), 'MMM')}`
-                  : 'may settle next'}
-              </span>
-            )}
+            {tag}
           </div>
         </div>
       </div>
@@ -132,6 +93,68 @@ export const CycleLedgerRow: React.FC<{
         </span>
       </div>
     </div>
+  );
+};
+
+/**
+ * One charge on a statement. Long-pressable when its cycle is observed rather than decided, and
+ * tagged when the press has either already been used or is worth offering.
+ */
+export const CycleLedgerRow: React.FC<{
+  tx: Transaction;
+  statementDay: number;
+  /** The cycle being looked at — decides whether the "may settle next" hint applies. */
+  selectedCycle: string;
+  /** Staggers the row's entrance. */
+  index: number;
+  press: CyclePressHandlers;
+}> = ({ tx, statementDay, selectedCycle, index, press }) => {
+  const naturalCycle = getNaturalBillingCycle(tx, statementDay);
+  const appliedCycle = getAppliedBillingCycle(tx, statementDay);
+  // Already moved by hand: say where it came from, so a 15 Aug row sitting among September's dates
+  // reads as deliberate rather than as a sorting bug.
+  //
+  // Both tags track the gesture exactly: a row that can't be long-pressed must not be marked, or the
+  // mark points at a control that isn't there. A CC payment sitting outside its date's cycle is not a
+  // correction needing explanation — it's the normal result of "Apply Payment To", chosen when the
+  // payment was logged, so tagging it told the person who set it something they already knew.
+  const isMoved = canMoveCycle(tx) && appliedCycle !== naturalCycle;
+  // Near enough to this cycle's cut that the bank may post it after the statement generates. Doubles
+  // as the affordance — an unmarked long-press is undiscoverable.
+  const nearCut = canMoveCycle(tx) && !isMoved
+    && naturalCycle === selectedCycle
+    && isNearStatementCut(tx.date, statementDay);
+
+  return (
+    <LedgerRow
+      tx={tx}
+      index={index}
+      press={press}
+      tag={(isMoved || nearCut) ? (
+        <span
+          className="text-mono uppercase"
+          style={{
+            fontSize: '0.58rem',
+            letterSpacing: '0.4px',
+            whiteSpace: 'nowrap',
+            flexShrink: 0,
+            padding: '0.08rem 0.35rem',
+            borderRadius: '4px',
+            color: isMoved ? 'var(--accent)' : 'var(--text-secondary)',
+            background: 'var(--bg-hover)',
+            // Dashed while it's only a possibility; solid once you've decided.
+            border: isMoved
+              ? '1px solid var(--accent)'
+              : '1px dashed var(--border-color)',
+            opacity: isMoved ? 0.95 : 0.75,
+          }}
+        >
+          {isMoved
+            ? `from ${format(parseISO(`${naturalCycle}-01`), 'MMM')}`
+            : 'may settle next'}
+        </span>
+      ) : undefined}
+    />
   );
 };
 

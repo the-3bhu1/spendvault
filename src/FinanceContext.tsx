@@ -16,12 +16,6 @@ import {
 import { resolveRewardLegPlan } from './services/RewardLegService';
 import { brandAssetTargets, ensureBrandAssetsFor } from './services/BrandmarkService';
 
-export interface PendingTransfer {
-  fromAccountId: string;
-  amount: number;
-  triggerTabSwitch?: boolean;
-}
-
 export interface PendingSmsTransaction {
   amount: number;
   type: 'debit' | 'credit' | 'unknown';
@@ -82,8 +76,6 @@ const sameSmsSource = (a: { sourceIdentifier?: string; source?: string }, b: { s
 
 interface FinanceContextType {
   data: FinanceData;
-  pendingTransfer: PendingTransfer | null;
-  setPendingTransfer: (transfer: PendingTransfer | null) => void;
   smsQueue: PendingSmsTransaction[];
   smsScreening: SmsScreening[];
   addToSmsQueue: (tx: PendingSmsTransaction) => void;
@@ -174,7 +166,6 @@ const DEFAULT_TAGS: string[] = [];
 
 export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [isAuthenticated, setAuthenticated] = useState(false);
-  const [pendingTransfer, setPendingTransfer] = useState<PendingTransfer | null>(null);
   const [smsQueue, setSmsQueue] = useState<PendingSmsTransaction[]>(() => {
     try {
       const saved = localStorage.getItem(SMS_QUEUE_STORAGE_KEY);
@@ -2513,8 +2504,6 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
   return (
     <FinanceContext.Provider value={{
       data,
-      pendingTransfer,
-      setPendingTransfer,
       smsQueue,
       smsScreening,
       addToSmsQueue,

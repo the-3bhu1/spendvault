@@ -1,5 +1,5 @@
 ---
-description: Generate a signed release APK — audit export/backup logic for drift, refresh the Ask Vault knowledge doc with new features, push+merge to build-ver-2.1, then build the APK without bumping the version.
+description: Generate a signed release APK — audit export/backup logic for drift, refresh the Ask Vault knowledge doc with new features, bump the version (minor for features, patch for fixes), push+merge to build-ver-2.2, build the APK, and publish it as a GitHub Release so installed apps offer the update.
 ---
 
 You are generating a release APK for SpendVault (a Capacitor Android app). Follow these steps
@@ -65,14 +65,40 @@ Check whether recent user-facing UI changes, feature renames, tab additions, or 
 - Fix any stale tour text, target selectors, or broken tour steps, and verify with `npx tsc -b`
   (`tsc --noEmit` is a no-op here: the root tsconfig has `files: []`).
 
-## 4. Push and merge to `build-ver-2.1`
+## 4. Bump the version, then push and merge to `build-ver-2.2`
 
-Unless told otherwise for this run, `build-ver-2.1` is always the target branch for a release:
+Every release bumps `APP_VERSION` in `src/utils.ts` (`'vMAJOR.MINOR.PATCH'`). The in-app updater
+(`src/services/AppUpdateService.ts`) only offers a GitHub Release whose tag is newer than the
+installed `APP_VERSION`, and Android refuses to install an APK whose versionCode isn't higher, so a
+release without a bump never reaches anyone. `versionCode`/`versionName` are derived from
+`APP_VERSION` by `android/app/build.gradle` (`v2.2.0` → 20200 / `2.2.0`): never hand-edit them.
 
-- If there's pending work on another branch, merge it into `build-ver-2.1`.
+**Which number goes up** — decide from the commits since the previous release tag
+(`git describe --tags --abbrev=0 --match 'v*'`; `git log <tag>..HEAD --format=%s`):
+
+| Bump | When | Example |
+|---|---|---|
+| **MINOR**, PATCH resets to 0 (`v2.2.3` → `v2.3.0`) | any `feat(...)` commit: a new feature or a visible change in how something works | a new screen, a redesigned tile, a new setting |
+| **PATCH** (`v2.2.0` → `v2.2.1`) | only `fix`, `docs`, `chore`, `refactor`, `test`, `style` commits | a wrong total, a misaligned row, a copy fix |
+| **MAJOR**, the rest reset (`v2.x.y` → `v3.0.0`) | ONLY when the user asks for it | a big redesign, a backup-breaking change, the public / Play Store launch |
+
+- A user's explicit request for this run ("make it v2.4.0", "just a patch") overrides the table.
+- Uncommitted work going into the release counts too: judge it the way its commit will be prefixed.
+- MINOR and PATCH must each stay under 100 (they're packed into versionCode); at 99, bump the
+  next number up instead.
+- **The first release under these rules is `v2.2.0`** (decided 2026-11-30: it brings the updater,
+  the accounts carousel and debit card transactions). No `v*` tag exists before it, so skip the
+  table for that one run.
+- Say which bump was chosen and why in your report, e.g. "v2.2.0 → v2.3.0: minor (2 feat commits)".
+- Commit the bump with the release changes.
+
+Unless told otherwise for this run, `build-ver-2.2` is always the target branch for a release
+(it took over from `build-ver-2.1` with v2.2.0):
+
+- If there's pending work on another branch, merge it into `build-ver-2.2`.
 - Commit any uncommitted changes needed for the release (ask first if it's unclear whether
   something should be included).
-- Push `build-ver-2.1` to `origin`.
+- Push `build-ver-2.2` to `origin`.
 - Pushing affects the shared remote — confirm with the user before pushing unless they've
   already told you to push as part of this request.
 - The repo's pre-commit guard (`.githooks/pre-commit`) blocks keystores, passwords and
@@ -100,11 +126,28 @@ covers the machinery and the one-time setup per machine.
    signed one. The output is copied to `release/SpendVault-<APP_VERSION>-<commit>.apk` (a `-dirty`
    suffix means uncommitted changes went in — build from the pushed commit instead).
 
-- Do NOT bump `APP_VERSION` in `src/utils.ts` (currently `'v2.1.0'`) unless the user explicitly asks
-  for a version bump in this run. `versionCode`/`versionName` are derived from it by
-  `android/app/build.gradle` (`v2.1.0` → 20100 / `2.1.0`) — never hand-edit them.
+- Build from the pushed, committed state: the file name must not end in `-dirty`.
 - For a Google Play upload, build the App Bundle instead: `npm run release:aab` (same routes, same
-  key check, output `release/SpendVault-<APP_VERSION>-<commit>.aab`). Play rejects a versionCode it
-  has already seen, so a Play upload needs a bumped `APP_VERSION` — ask the user first.
+  key check, output `release/SpendVault-<APP_VERSION>-<commit>.aab`). A bundle build leaves out
+  `REQUEST_INSTALL_PACKAGES`, so Play builds never update themselves. Skip step 6 for a bundle.
+
+## 6. Publish the APK as a GitHub Release
+
+Installed sideloaded apps check `https://api.github.com/repos/the-3bhu1/spendvault/releases/latest`
+once a day and offer any newer tag that carries an `.apk` asset. Publishing is part of this command
+(the user set it up that way), so no extra confirmation is needed:
+
+```
+gh release create <APP_VERSION> release/SpendVault-<APP_VERSION>-<commit>.apk \
+  --repo the-3bhu1/spendvault --target build-ver-2.2 \
+  --title "SpendVault <APP_VERSION>" --notes-file <notes.md>
+```
+
+- The tag is exactly `APP_VERSION` (e.g. `v2.1.1`). Never mark it draft or prerelease: the app
+  only sees the latest full release.
+- The notes are shown in the app's update dialog, so write them for the user, not for developers:
+  a short bullet list of what changed since the previous release tag (from `git log <prev-tag>..`),
+  in plain words, at most about 10 lines. No commit hashes, file names or internal jargon.
+- The repo is public, so the APK is downloadable by anyone. It holds no user data.
 - Report the final APK path, its size and SHA-256 (all printed by `release:apk`), which route built
-  it, and confirm the build succeeded.
+  it, and the release URL `gh` prints.

@@ -21,6 +21,7 @@ import OnboardingScreen from './components/OnboardingScreen';
 import AccountStatement from './components/AccountStatement';
 import AppTour from './components/AppTour';
 import BillAlertBanner from './components/BillAlertBanner';
+import { UpdatePrompt } from './components/UpdatePrompt';
 import type { Account } from './types';
 import SmsReader from './services/SmsService';
 import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
@@ -29,7 +30,7 @@ import { App as CapApp } from '@capacitor/app';
 export type Tab = 'dashboard' | 'accounts' | 'transactions' | 'insights' | 'settings' | 'splits' | 'bills' | 'debts' | 'wealth' | 'cards';
 
 function App() {
-  const { data, pendingTransfer, addToSmsQueue, isAuthenticated, setAuthenticated } = useFinance();
+  const { data, addToSmsQueue, isAuthenticated, setAuthenticated } = useFinance();
   const [activeTab, setActiveTab] = useState<Tab>('dashboard');
   const [showSplash, setShowSplash] = useState(true);
   // The account AND the cycle to open it at: a Statements row names a specific closed month, and
@@ -209,13 +210,6 @@ function App() {
       appRootRef.current?.scrollTo({ top: 0, behavior: 'auto' });
     });
   }, [activeTab]);
-
-  useEffect(() => {
-    if (pendingTransfer?.triggerTabSwitch) {
-      // Small timeout to avoid synchronous state update in effect warning
-      setTimeout(() => setActiveTab('transactions'), 0);
-    }
-  }, [pendingTransfer]);
 
   const [backPressCount, setBackPressCount] = useState(0);
   const [showExitToast, setShowExitToast] = useState(false);
@@ -558,6 +552,10 @@ function App() {
           </span>
         </div>
       )}
+
+      {/* A newer SpendVault on GitHub Releases (sideloaded Android builds only). Held back while a
+          tour runs, so the two never stack; the next resume checks again. */}
+      {!activeTour && <UpdatePrompt />}
 
       {/* No `isAuthenticated` guard here: reaching this render means `needsAuth` was false above,
           so the vault is already unlocked. Gating on `isAuthenticated` instead meant users without

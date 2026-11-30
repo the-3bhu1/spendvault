@@ -38,6 +38,7 @@ import { CategoryCard, CategoryHero, HERO_MIN_H, SubviewHeader, SealedMark, Filt
 import { DetailHeroBand, DETAIL_HERO_AVATAR, DETAIL_HERO_LIFT } from './DetailHeroBackdrop';
 import { CardsBackdrop, MyCardsBackdrop, StatementsBackdrop, RewardsBackdrop, DebitCardsBackdrop } from './CardsBackdrops';
 import { ViewCardOverlay, FlippableCard } from './ViewCardOverlay';
+import { DebitCardTransactions } from './DebitCardTransactions';
 import { getCardLogoUrl, getCardIssuerLogoUrl, getCardCoBrandDomain, getCardCoBrandLogoUrl, isCoBrandedCard, notifyLogosUpdated } from '../services/LogoService';
 import { cardWordmarkImage, hasLogoDevSecret, wordmarkThemeForInk } from '../services/BrandmarkService';
 import { CardLogoMark } from './CardLogoMark';
@@ -1793,6 +1794,8 @@ export default function CreditCards({ onExit, onViewStatement }: {
                   tone="var(--success)"
                 />
               )}
+
+              <DebitCardTransactions key={card.id} card={card} linked={!!bank} transactions={data.transactions} />
             </div>
           </div>
         );

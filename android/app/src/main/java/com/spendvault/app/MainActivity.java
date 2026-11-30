@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(CardNfcPlugin.class);
         registerPlugin(CardScanPlugin.class);
         registerPlugin(CardSecretPlugin.class);
+        registerPlugin(AppUpdatePlugin.class);
         super.onCreate(savedInstanceState);
     }
 

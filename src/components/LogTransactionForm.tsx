@@ -12,7 +12,7 @@ import { scrollToFirstError } from '../utils/formErrors';
 import { existingLegIdForSplit, isRewardSplitChildRow } from '../services/RewardLegService';
 
 // THE log/edit-transaction form. Single implementation, shared by every entry point:
-//   - the main Ledger (add, edit, SMS-driven prefill, Wealth "liquidate" prefill)
+//   - the main Ledger (add, edit, SMS-driven prefill)
 //   - the Upcoming Bills "LOG" button (bill prefill via initialData)
 // It used to be duplicated — Transactions.tsx held one copy and TransactionModal.tsx another —
 // and the two silently drifted apart twice (reward splits saved no reward leg from Bills, cashback
@@ -25,7 +25,7 @@ export interface LogTransactionFormProps {
   onClose: () => void;
   /** Editing an existing transaction — the full split/leg context is reconstructed from it. */
   editId?: string | null;
-  /** Prefill for a new log (bill details, SMS-parsed fields, a pending liquidation). */
+  /** Prefill for a new log (bill details, SMS-parsed fields). */
   initialData?: Partial<Transaction>;
   /** Preselects the counterpart ("auto-debit/auto-credit") account. */
   initialPaymentSourceAccountId?: string;
