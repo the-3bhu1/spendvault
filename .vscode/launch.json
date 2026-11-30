@@ -1,0 +1,22 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      // One click: starts the dev server (see tasks.json), then opens Chrome on it.
+      // The extra runtime arg opens Chrome's remote-debugging port 9222 so Claude can drive this same
+      // window (via scripts/dev/sv.mjs) while you watch it. The IDE's own debugger keeps its
+      // private pipe; setting js-debug's `port` instead made it attach over 9222 and fail with
+      // "Could not find any debuggable target".
+      // `userDataDir` is left at its default: js-debug keeps a separate Chrome profile per workspace,
+      // so the app's data in this window stays apart from your everyday Chrome. On a new machine it
+      // starts empty; import a backup from Settings to get data in.
+      "type": "chrome",
+      "request": "launch",
+      "name": "SpendVault: dev server + Chrome",
+      "preLaunchTask": "dev server",
+      "url": "http://localhost:5173",
+      "webRoot": "${workspaceFolder}/src",
+      "runtimeArgs": ["--remote-debugging-port=9222"]
+    }
+  ]
+}

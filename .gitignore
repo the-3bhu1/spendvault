@@ -20,6 +20,10 @@ dist-ssr
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
+# The one-click dev setup (dev server + Chrome on debug port 9222) is shared across machines;
+# settings.json holds per-machine JDK paths and stays local.
+!.vscode/launch.json
+!.vscode/tasks.json
 .idea
 # OS clutter — from either machine
 .DS_Store
@@ -44,8 +48,9 @@ android/key.properties
 *.aab
 *.p12
 *.pfx
-# Signed APKs copied out by scripts/release-apk.mjs
-release/
+# Signed APKs copied out by scripts/release-apk.mjs. Anchored: android/app/src/release/ is the
+# release build's manifest and must be committed.
+/release/
 *.patch
 patch_transactions.cjs
 
