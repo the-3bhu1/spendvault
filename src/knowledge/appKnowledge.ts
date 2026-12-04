@@ -603,7 +603,7 @@ first three, and that hero, are about CREDIT cards only:
    separate "View card" button on this screen, and sharing card details is done from the card viewer
    opened elsewhere (Accounts, or a credit card's View card). Below the card: name, network and last
    four digits; for a standalone card its balance (split into Payments and Travel wallet when it has
-   one), for a linked card this month's spend with the bank's name and balance; a CARD VALIDITY heading —
+   one), for a linked card this month's spend and the bank it's linked to (not the bank's balance, which is on the bank's own screens); a CARD VALIDITY heading —
    where a credit card shows its membership year — reading "Valid thru 08/29 · 2 yrs 9 mos left",
    turning amber at three months or less ("expires in 2 months"), red once expired ("Expired 10/26
    · update card details"), or "expiry not set" when no expiry was saved; "Spent this month" (not

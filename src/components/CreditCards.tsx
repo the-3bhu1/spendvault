@@ -1761,8 +1761,13 @@ export default function CreditCards({ onExit, onViewStatement, onViewCardTransac
                 {formatCurrency(bank ? monthSpend : balance)}
               </div>
               {bank ? (
-                <div className="text-mono uppercase" style={{ fontSize: '0.62rem', letterSpacing: '0.5px', color: 'var(--text-secondary)', marginTop: '0.75rem' }}>
-                  Spent in {monthName} · linked to {bank.name} · balance {formatWhole(calculateBalance(bank, data.transactions, month))}
+                // One line, always. The bank's balance used to close it, but a linked card holds no
+                // money of its own, the figure above is the card's spend, and the balance is on the
+                // bank's own tile and asset screen; it was also what pushed the line onto a second
+                // row on narrower phones. A bank name too long for the line is cut with an ellipsis.
+                <div className="text-mono uppercase" style={{ fontSize: '0.62rem', letterSpacing: '0.5px', color: 'var(--text-secondary)', marginTop: '0.75rem', display: 'flex', maxWidth: '100%', whiteSpace: 'nowrap' }}>
+                  <span style={{ flexShrink: 0 }}>Spent in {monthName} · linked to{' '}</span>
+                  <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{bank.name}</span>
                 </div>
               ) : travel !== null ? (
                 renderFigures(
