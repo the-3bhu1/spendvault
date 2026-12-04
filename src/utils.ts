@@ -1663,7 +1663,7 @@ export const getCardGradients = (themeIndex: number, network?: CardNetwork, card
   return themes[index];
 };
 
-export const APP_VERSION = 'v2.2.0';
+export const APP_VERSION = 'v2.2.1';
 
 // Where support mail and Ask Vault answer reports go.
 export const SUPPORT_EMAIL = 'tribhuvankomarla@gmail.com';

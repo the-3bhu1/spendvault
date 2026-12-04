@@ -209,6 +209,15 @@ Opening balances are stored per month ('YYYY-MM'); editing one applies from that
   month's countable transactions, not every row.
 - In any date picker, tap the month-and-year heading to open "Jump to Date" and pick a month and year
   directly instead of stepping back one month at a time.
+- A transaction can't be logged with a future date: the Log Transaction date picker greys out every
+  day after today (and the year list stops at this year), and saving a later date shows "Date can't
+  be in the future". Bills still to come belong in Bills. Editing a row the app itself dated ahead
+  may keep that date, just not move it later.
+- SCHEDULED rows: the app dates a few transactions ahead on purpose, chiefly a card's same-cycle
+  cashback, which is booked on the statement close date. The ledger lists them under their own date
+  with a "Scheduled" tag and dimmed (a month that hasn't started yet is tagged too), and they can be
+  opened and edited like any row. They already count where their date says: in the card's unbilled
+  amount for that cycle, and in Insights for that month.
 - Editing the date of a linked transaction moves every counterpart leg to the same date, and the
   whole group lands at the bottom of that day's list.
 Fields: date, description, account, type (credit/debit), amount, category. Optional: tags, a
@@ -996,6 +1005,9 @@ There's a daily safety cap on AI price/logo lookups, and prices are cached for a
   spend per day) and a Spend Trends bar chart of recent months whose bars you can tap to highlight.
 - Category Budgets: add with "+ Add a budget for a category", change with the pencil (or by tapping
   its spent/budget figure), remove with the trash; the bar turns orange past 80% and red past 100%.
+Insights opens on the current month (the latest month that has started; the previous one when the
+current month has nothing logged yet). A month that hasn't started, holding only scheduled rows, is
+still in the picker but is never the one it opens on.
 Pick a month to see: total spend and income (vs. the previous month), top category, top account,
 biggest transaction, transaction count, spend by category / account / tag, weekend spend, recurring
 spend, a daily spend streak, and budget-vs-actual per category. All spend figures exclude the system
