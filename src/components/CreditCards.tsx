@@ -490,8 +490,10 @@ const CardTileGrid: React.FC<{ tiles: CardTileData[]; onOpen: (account: Account)
   );
 };
 
-export default function CreditCards({ onExit, onViewStatement }: {
+export default function CreditCards({ onExit, onViewStatement, onViewCardTransactions }: {
   onExit?: () => void;
+  /** Opens the Transactions tab filtered to one debit card: its "View all" link. */
+  onViewCardTransactions?: (cardId: string) => void;
   /** Opens the standalone statement screen for a card, at its current open cycle with a picker for
    *  past ones. Same screen and same handler the Accounts tab uses. */
   // Opens the standalone statement screen, at a given cycle when the row names one.
@@ -980,7 +982,7 @@ export default function CreditCards({ onExit, onViewStatement }: {
   ].join(' · ');
 
   return (
-    <div style={{ background: 'var(--bg-primary)', paddingBottom: '100px' }}>
+    <div style={{ background: 'var(--bg-primary)' }}>
       {/* ───────────────────────── Level 1: the tree ───────────────────────── */}
       {!activeCategory && !inCard && (
         <>
@@ -1165,7 +1167,7 @@ export default function CreditCards({ onExit, onViewStatement }: {
               narrow the list, one to open a card — and the tiles below do both jobs with one object.
               Losing the pills also gives the hero its bottom band back, which the motif redesign
               needs; it had been a strip of chrome sitting on the drawing. */}
-          <div style={{ padding: '0.5rem 1.5rem calc(1.5rem + var(--safe-area-inset-bottom))' }}>
+          <div style={{ padding: '0.5rem 1.5rem 0' }}>
             <CardTileGrid tiles={dues.map(creditTile)} onOpen={openCard} />
           </div>
         </div>
@@ -1230,7 +1232,7 @@ export default function CreditCards({ onExit, onViewStatement }: {
             />
           </CategoryHero>
 
-          <div style={{ padding: '0.5rem 1.5rem calc(1.5rem + var(--safe-area-inset-bottom))' }}>
+          <div style={{ padding: '0.5rem 1.5rem 0' }}>
             {/* Both lists open the same place: the standalone statement screen the Accounts tab
                 opens, which carries a picker for every cycle behind the one it lands on. Under "All"
                 a row is a card at its running cycle and lands there; under a card's pill a row is a
@@ -1420,7 +1422,7 @@ export default function CreditCards({ onExit, onViewStatement }: {
             </div>
           </CategoryHero>
 
-          <div style={{ paddingBottom: 'calc(1.5rem + var(--safe-area-inset-bottom))' }}>
+          <div>
             <Cashback embedded showAll={rewardsShowAll} onShowAllChange={setRewardsShowAll} />
           </div>
         </div>
@@ -1452,7 +1454,7 @@ export default function CreditCards({ onExit, onViewStatement }: {
             )}
           </CategoryHero>
 
-          <div style={{ padding: '0.5rem 1.5rem calc(1.5rem + var(--safe-area-inset-bottom))' }}>
+          <div style={{ padding: '0.5rem 1.5rem 0' }}>
             {/* The same tiles as Credit Cards, so the two rosters read as one wallet. The figure is the
                 one the hero leads with for that kind of card — a standalone card's own balance, a
                 linked card's spend this month (its money is the bank's) — and the line under it is
@@ -1563,7 +1565,7 @@ export default function CreditCards({ onExit, onViewStatement }: {
               )}
             </div>
 
-            <div style={{ padding: '0 1.5rem calc(1.5rem + var(--safe-area-inset-bottom))' }}>
+            <div style={{ padding: '0 1.5rem' }}>
               {/* The plastic itself, one tap away. Same overlay the Accounts screen opens, taking
                   nothing but the account — so the card that flips here is the card that flips there,
                   rather than a second rendering of it that could drift.
@@ -1770,7 +1772,7 @@ export default function CreditCards({ onExit, onViewStatement }: {
               ) : null}
             </div>
 
-            <div style={{ padding: '0 1.5rem calc(1.5rem + var(--safe-area-inset-bottom))' }}>
+            <div style={{ padding: '0 1.5rem' }}>
               <div style={{ marginTop: '1.75rem' }}>
                 <SectionHeading label="Card validity" count={null} marginBottom="0.4rem" />
               </div>
@@ -1795,7 +1797,7 @@ export default function CreditCards({ onExit, onViewStatement }: {
                 />
               )}
 
-              <DebitCardTransactions key={card.id} card={card} linked={!!bank} transactions={data.transactions} />
+              <DebitCardTransactions key={card.id} card={card} linked={!!bank} transactions={data.transactions} onViewAll={onViewCardTransactions ? () => onViewCardTransactions(card.id) : undefined} />
             </div>
           </div>
         );

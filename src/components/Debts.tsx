@@ -638,7 +638,7 @@ function DebtDetail({ debt, onBack, onAddTx, onUpdateDebt, onDelete, setConfirmC
 
   return (
     <>
-      <div className="flex-col gap-6 fade-in" style={{ paddingBottom: '180px' }}>
+      <div className="flex-col gap-6 fade-in">
 
         {/* Balance card + action buttons — scroll away normally */}
         <div className="flex-col gap-6 tour-debt-detail-summary">

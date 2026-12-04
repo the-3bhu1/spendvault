@@ -427,6 +427,8 @@ export default function Accounts({ onViewStatement }: { onViewStatement: (acc: A
   // What the field is seeded with when the editor opens: the explicit choice if
   // there is one, otherwise whatever the name detected.
   const issuerSeedLabel = effectiveIssuerMark ? issuerMarkLabel(effectiveIssuerMark) : '';
+  // Whether the Card Details panel holds anything to save. Gates its ✓ (see there).
+  const cardDetailsFilled = Object.values(newAccount.cardDetails || {}).some(v => v !== undefined && v !== '');
   // A field reading "HDFC Bank" shouldn't narrow the list to HDFC the moment
   // it's focused — you open it precisely to see what else is on offer. Keyed on
   // the SEED rather than on the explicit pick, so a detected bank the user never
@@ -1220,7 +1222,9 @@ export default function Accounts({ onViewStatement }: { onViewStatement: (acc: A
       isNcmcEnabled: newAccount.isNcmcEnabled,
       travelOpeningBalances: updatedTravelOpeningBalances,
       travelBalanceAdjustments: updatedTravelBalanceAdjustments,
-      cardDetails: ((newAccount.type === 'credit_card' || newAccount.type === 'debit_card') && newAccount.cardDetails)
+      // An empty panel saves as no details at all: the panel's ✓ stays off until something is filled,
+      // so Save Account is where a panel opened and left blank (or emptied in an edit) gets dropped.
+      cardDetails: ((newAccount.type === 'credit_card' || newAccount.type === 'debit_card') && newAccount.cardDetails && cardDetailsFilled)
         ? {
             ...newAccount.cardDetails,
             cardholderName: newAccount.cardDetails.cardholderName ? newAccount.cardDetails.cardholderName.trim() : undefined
@@ -1602,7 +1606,12 @@ export default function Accounts({ onViewStatement }: { onViewStatement: (acc: A
                           </div>
                         ) : (
                           <div className="flex justify-between align-start" style={{ padding: '0.85rem 1rem', flexWrap: 'wrap' }}>
-                            <div className="flex-col gap-1">
+                            {/* A rewards wallet's unit caption sits under each figure. The two columns
+                                split the row between them and the caption cuts off with an ellipsis,
+                                so a long unit name ("Edge Reward Miles") never widens its column and
+                                drops OPENING BAL onto a line of its own, which made the tile, and
+                                every tile its row stretches to match, taller. */}
+                            <div className="flex-col gap-1" style={acc.type === 'rewards' && acc.rewardUnit ? { flex: '1 1 auto', minWidth: 0 } : undefined}>
                               <span className="text-mono text-muted text-xs">
                                 {acc.isNcmcEnabled ? 'PAYMENTS BALANCE' : acc.type === 'credit_card' ? 'UNBILLED' : 'TOTAL BALANCE'}
                               </span>
@@ -1618,7 +1627,7 @@ export default function Accounts({ onViewStatement }: { onViewStatement: (acc: A
                                     {/* `bal` is rupees; the caption underneath names a unit, so the
                                         figure has to be converted or the two disagree by the rate. */}
                                     <span>{rupeesToRewardPoints(bal, acc)}</span>
-                                    <span style={{ fontSize: '0.55rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '1.5px', fontWeight: 800, opacity: 0.7 }}>{acc.rewardUnit}</span>
+                                    <span className="reward-unit-caption" title={acc.rewardUnit}>{acc.rewardUnit}</span>
                                   </span>
                                 ) : (
                                   formatCurrency(bal)
@@ -1626,7 +1635,7 @@ export default function Accounts({ onViewStatement }: { onViewStatement: (acc: A
                               </span>
                             </div>
 
-                            <div className="flex gap-4 align-end">
+                            <div className="flex gap-4 align-end" style={acc.type === 'rewards' && acc.rewardUnit ? { flex: '1 1 auto', minWidth: 0, justifyContent: 'flex-end' } : undefined}>
                               {prevCycleDue !== null ? (
                                 <div className="flex-col gap-1" style={{ alignItems: 'flex-end', textAlign: 'right' }}>
                                   <span className="text-mono text-muted text-xs">PREV BILL</span>
@@ -1635,15 +1644,15 @@ export default function Accounts({ onViewStatement }: { onViewStatement: (acc: A
                                   </span>
                                 </div>
                               ) : (
-                                <div className="flex-col gap-1" style={{ alignItems: 'flex-end', textAlign: 'right' }}>
+                                <div className="flex-col gap-1" style={{ alignItems: 'flex-end', textAlign: 'right', ...(acc.type === 'rewards' && acc.rewardUnit ? { flex: '1 1 auto', minWidth: 0 } : {}) }}>
                                   <span className="text-mono text-muted text-xs">OPENING BAL</span>
-                                  <span className="text-serif" style={{ fontSize: '1.4rem', color: 'var(--text-secondary)', marginTop: '0.1rem' }}>
+                                  <span className="text-serif" style={{ fontSize: '1.4rem', color: 'var(--text-secondary)', marginTop: '0.1rem', ...(acc.type === 'rewards' && acc.rewardUnit ? { alignSelf: 'stretch' } : {}) }}>
                                     {acc.type === 'rewards' && acc.rewardUnit ? (
                                       <span className="flex-col" style={{ alignItems: 'flex-end', gap: '6px', lineHeight: '1' }}>
                                         {/* Stored in rupees, captioned with a unit — convert, as the
                                             current balance beside it does. */}
                                         <span>{rupeesToRewardPoints(openingBal, acc)}</span>
-                                        <span style={{ fontSize: '0.55rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '1.5px', fontWeight: 800, opacity: 0.7 }}>{acc.rewardUnit}</span>
+                                        <span className="reward-unit-caption" title={acc.rewardUnit}>{acc.rewardUnit}</span>
                                       </span>
                                     ) : (
                                       formatCurrency(openingBal)
@@ -3078,6 +3087,13 @@ export default function Accounts({ onViewStatement }: { onViewStatement: (acc: A
                           {isEditingCardDetails ? (
                             <button
                               className="btn btn-secondary"
+                              // Dimmed and off until a field holds a value: with nothing typed there
+                              // is nothing to save, and a live ✓ beside × offered two buttons that did
+                              // the same thing. Disabled rather than hidden, so × doesn't jump into its
+                              // place under the thumb as soon as the first character goes in. "A
+                              // value" is what's stored: a bank only once picked from the list, an
+                              // expiry only once it's a whole MM/YY.
+                              disabled={!cardDetailsFilled}
                               style={{
                                 width: '30px',
                                 height: '30px',
@@ -3087,13 +3103,12 @@ export default function Accounts({ onViewStatement }: { onViewStatement: (acc: A
                                 justifyContent: 'center',
                                 color: 'var(--success)',
                                 minHeight: 'auto',
-                                boxShadow: '2px 2px 0 #000'
+                                boxShadow: '2px 2px 0 #000',
+                                opacity: cardDetailsFilled ? 1 : 0.35,
+                                cursor: cardDetailsFilled ? 'pointer' : 'default'
                               }}
                               onClick={() => {
-                                // Nothing typed is nothing to save: ✓ on an empty panel closes it the
-                                // way × would, rather than leaving a blank "Card Details" behind.
-                                const filled = Object.values(newAccount.cardDetails || {}).some(v => v !== undefined && v !== '');
-                                if (!filled) setNewAccount({ ...newAccount, cardDetails: undefined });
+                                if (!cardDetailsFilled) return;
                                 setIsEditingCardDetails(false);
                                 setCardDetailsDraftIsNew(false);
                               }}

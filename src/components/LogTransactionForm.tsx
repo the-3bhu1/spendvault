@@ -203,6 +203,15 @@ export const LogTransactionForm: React.FC<LogTransactionFormProps> = ({
   const { data, addTransaction, updateTransaction, setRewardLegExclusion, setInstantCashbacks, updateTags, updateEventTags, updateRecurringBill, removeFromSmsQueue, removeSmsByMatch } = useFinance();
 
   const [newTx, setNewTx] = useState<Partial<Transaction>>(blankTx);
+  // No logging into the future: a future date is almost always a slip, and bills still to come
+  // belong in Upcoming Bills. The app does date some rows ahead itself (same-cycle cashback lands
+  // on the statement close date), so editing one of those may keep its date, just not move later.
+  // Read once at open, so the limit doesn't move while the form is up.
+  const [maxDate] = useState(() => {
+    const today = format(new Date(), 'yyyy-MM-dd');
+    const originalDate = editId ? data.transactions.find(t => t.id === editId)?.date : undefined;
+    return originalDate && originalDate > today ? originalDate : today;
+  });
   const [inputStrings, setInputStrings] = useState(() => buildInputStrings(blankTx()));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [descriptionSuggestions, setDescriptionSuggestions] = useState<string[]>([]);
@@ -740,6 +749,7 @@ export const LogTransactionForm: React.FC<LogTransactionFormProps> = ({
   const handleSave = () => {
     const newErrors: Record<string, string> = {};
     if (!newTx.date) newErrors.date = 'Date is required';
+    else if (newTx.date > maxDate) newErrors.date = "Date can't be in the future";
     if (!newTx.description) newErrors.description = 'Description is required';
     if (!newTx.amount) newErrors.amount = 'Amount is required';
     if (!newTx.accountId) newErrors.accountId = 'Account is required';
@@ -1992,6 +2002,7 @@ export const LogTransactionForm: React.FC<LogTransactionFormProps> = ({
         <CustomDatePicker
           isOpen={isDatePickerOpen}
           onClose={() => setIsDatePickerOpen(false)}
+          maxDate={maxDate}
           value={newTx.date || ''}
           onChange={(val) => {
             setNewTx({ ...newTx, date: val });

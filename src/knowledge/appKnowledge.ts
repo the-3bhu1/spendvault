@@ -611,13 +611,13 @@ first three, and that hero, are about CREDIT cards only:
    cashback RECEIVED this month and all-time — the Cashback credits that landed on the card. A
    debit card that pays cashback straight back onto itself (TIDE does) has no pending rewards, so
    it doesn't appear under Rewards; its cashback lives here.
-   At the bottom, TRANSACTIONS (with a count) lists the card's own transactions, newest first, under
-   month headings that carry each month's net through the card. For a LINKED card that is only the
-   purchases made with the card (logged on the bank "via" it), not everything on the bank; for a
-   STANDALONE card it is everything on the card: spends, top-ups and travel-wallet rides. The first
-   10 show, and 10 more load each time you scroll near the end, until it reads "All N transactions".
-   The rows are read-only here; edit a transaction from the ledger. "Nothing logged with this card yet"
-   when there are none.
+   At the bottom, RECENT ACTIVITY shows the card's five newest transactions, like an asset screen's
+   Recent Activity. For a LINKED card that is only the purchases made with the card (logged on the
+   bank "via" it), not everything on the bank; for a STANDALONE card it is everything on the card:
+   spends, top-ups and travel-wallet rides. When the card has more, "View all N in Transactions"
+   underneath opens the Transactions tab filtered to that card (any other filters are cleared), where
+   the full history can be searched, filtered and edited. The rows are read-only on the card screen.
+   "Nothing logged with this card yet", centred in the space, when there are none.
 Tapping a tile in Credit Cards opens that card's SUMMARY SCREEN — the card as a whole rather than any one
 month: its name, network and last four digits, its outstanding with the billed/unbilled split, credit
 utilisation and when the bill is due; a "View card" button that opens the rotatable card; what the card
@@ -952,7 +952,9 @@ that account's detail screen: its balance, what the month did to it, a balance t
 ALL — 1M is day by day, the longer windows month by month), the month's Income and Spends, and the
 five most recent transactions under Recent Activity, latest first: newest day first, and within a day
 the reverse of the Transactions log's order (the log runs morning at the top to night at the bottom), so
-reordering a day in the log reorders this list too. Income and Spends there follow the same rule as the Transactions
+reordering a day in the log reorders this list too. When the account has more than five, "View all N in
+Transactions" underneath opens the Transactions tab filtered to that account (other filters cleared), as
+a debit card's screen does. Income and Spends there follow the same rule as the Transactions
 screen's: transfers, card bill payments, investment legs, lending & borrowing, NCMC recharges and
 Passive Logs are excluded, so the two figures state money genuinely earned and spent through that
 account rather than every rupee that crossed it — which is also why they do NOT add up to the balance

@@ -532,7 +532,14 @@ function TransactionRow({ tx, acc, isFirst, isLast, onEdit, onDelete, onMoveBy, 
 }
 
 
-export default function Transactions() {
+/** Opens the ledger narrowed to one account, from another screen ("View all" on a debit card or an asset). The
+ *  nonce is what makes a repeat request for the same account count as new. */
+export interface TransactionsFilterRequest {
+  accountId: string;
+  nonce: number;
+}
+
+export default function Transactions({ filterRequest }: { filterRequest?: TransactionsFilterRequest | null } = {}) {
   const { data, smsQueue, smsScreening, removeFromSmsQueue, reorderTransactions, deleteTransaction } = useFinance();
 
   const ACCOUNT_TYPE_ORDER = ['bank_account', 'credit_card', 'debit_card', 'cash', 'e_wallet', 'rewards', 'stocks', 'mutual_funds', 'commodity'];
@@ -688,6 +695,34 @@ export default function Transactions() {
     [format(new Date(), 'yyyy-MM')]: true
   });
 
+  // A request from another screen replaces whatever filters were set here: "view all of this card"
+  // means exactly that, not that card within a search left over from earlier. The account filter
+  // also matches purchases made with a linked debit card (paidViaCardId), so a card id works as is.
+  // Its newest month is opened as well as the current one, since a card's latest row is often
+  // older than this month, and the list starts from the top. A passive effect on purpose: App
+  // restores this tab's old scroll position in a layout effect, and this has to land after it.
+  useEffect(() => {
+    if (!filterRequest) return;
+    const newest = data.transactions
+      .filter(t => t.accountId === filterRequest.accountId || t.paidViaCardId === filterRequest.accountId)
+      .reduce<string | null>((max, t) => (max === null || t.date > max ? t.date : max), null);
+    setFilterType('all');
+    setFilterAccountId([filterRequest.accountId]);
+    setFilterCategory(['all']);
+    setFilterInvestmentKind(['all']);
+    setFilterMonth(['all']);
+    setFilterTag(['all']);
+    setSearchQuery('');
+    setExpandedMonths({
+      [format(new Date(), 'yyyy-MM')]: true,
+      ...(newest ? { [newest.slice(0, 7)]: true } : {}),
+    });
+    document.querySelector('.app-root')?.scrollTo({ top: 0 });
+    // Keyed on the request alone: data changing later must not re-apply a filter the user has since
+    // cleared.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filterRequest?.nonce]);
+
   const toggleMonth = (month: string) => {
     setExpandedMonths(prev => ({
       ...prev,
@@ -714,10 +749,11 @@ export default function Transactions() {
       const matchesSearch = tx.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
         tx.category.toLowerCase().includes(searchQuery.toLowerCase());
 
-      const today = format(new Date(), 'yyyy-MM-dd');
-      const isFuture = tx.date > today;
-
-      return matchesType && matchesAccount && matchesCategory && matchesInvestmentKind && matchesMonth && matchesTag && matchesSearch && !isFuture && tx.amount > 0;
+      // Future-dated rows are listed, not hidden. The app books some ahead on purpose (same-cycle
+      // cashback lands on the statement close date) and they already count: in a card's unbilled
+      // total, in Insights, in the month picker. Hidden, a figure on a card had no row to trace it
+      // to, and the row couldn't be opened to fix or delete. They're marked Scheduled below.
+      return matchesType && matchesAccount && matchesCategory && matchesInvestmentKind && matchesMonth && matchesTag && matchesSearch && tx.amount > 0;
     });
 
   useEffect(() => {
@@ -1212,6 +1248,7 @@ export default function Transactions() {
               const txsInMonth = groupedByMonth[monthStr];
               const monthDate = new Date(`${monthStr}-01`);
               const monthLabel = monthDate.toLocaleString('default', { month: 'long', year: 'numeric' });
+              const isFutureMonth = monthStr > getCurrentMonthStr();
 
               const groupedByDate = txsInMonth.reduce((acc, tx) => {
                 if (!acc[tx.date]) acc[tx.date] = [];
@@ -1226,7 +1263,10 @@ export default function Transactions() {
                     style={{ padding: '0.75rem 1.5rem', backgroundColor: 'var(--bg-hover)', cursor: 'pointer', borderBottom: '1px solid var(--border-color)' }}
                     onClick={() => toggleMonth(monthStr)}
                   >
-                    <span className="text-mono" style={{ fontWeight: 800, color: 'var(--text-primary)', fontSize: '0.85rem', letterSpacing: '0.5px', textTransform: 'uppercase' }}>{monthLabel}</span>
+                    <span className="flex align-center gap-2" style={{ minWidth: 0 }}>
+                      <span className="text-mono" style={{ fontWeight: 800, color: 'var(--text-primary)', fontSize: '0.85rem', letterSpacing: '0.5px', textTransform: 'uppercase' }}>{monthLabel}</span>
+                      {isFutureMonth && <span className="scheduled-chip">Scheduled</span>}
+                    </span>
                     <div className="flex align-center gap-2 text-mono text-muted" style={{ fontSize: '0.75rem', padding: '0.2rem 0.5rem' }}>
                       <span>{txsInMonth.filter(isCountableTransaction).length} transactions</span>
                       <ChevronDown
@@ -1266,16 +1306,24 @@ export default function Transactions() {
                           return date === targetDateStr;
                         })();
 
+                        // A day still to come: rows the app booked ahead (see the filter above).
+                        // Listed so they can be traced and edited, dimmed so they don't read as
+                        // money that has already moved.
+                        const isFutureDay = date > format(new Date(), 'yyyy-MM-dd');
+
                         return (
                           <React.Fragment key={date}>
                             <div className="flex justify-between row-with-action align-center" style={{ backgroundColor: 'rgba(99,102,241,0.06)', fontWeight: 700, color: 'var(--accent)', padding: '0.5rem 1.5rem', fontSize: '0.7rem', borderBottom: '2px solid rgba(99,102,241,0.2)', borderTop: '2px solid rgba(99,102,241,0.2)', letterSpacing: '0.5px' }}>
-                              <span className="text-mono" style={{ textTransform: 'uppercase', letterSpacing: '1px' }}>{formatDateString(date)}</span>
+                              <span className="flex align-center gap-2" style={{ minWidth: 0 }}>
+                                <span className="text-mono" style={{ textTransform: 'uppercase', letterSpacing: '1px' }}>{formatDateString(date)}</span>
+                                {isFutureDay && <span className="scheduled-chip">Scheduled</span>}
+                              </span>
                               <div className="flex gap-3">
                                 {dailyIncome > 0 && <span style={{ color: 'var(--success)' }}>+{formatCurrency(dailyIncome)}</span>}
                                 {dailySpend > 0 && <span style={{ color: 'var(--danger)' }}>-{formatCurrency(dailySpend)}</span>}
                               </div>
                             </div>
-                            <div className={isDemoDay ? 'tour-demo-day-group' : ''}>
+                            <div className={isDemoDay ? 'tour-demo-day-group' : ''} style={isFutureDay ? { opacity: 0.55 } : undefined}>
                               {(() => {
                                 const collapsedTxIds = new Set<string>();
                                 const txCounterpartsMap = new Map<string, { tx: Transaction; acc: Account | undefined }[]>();

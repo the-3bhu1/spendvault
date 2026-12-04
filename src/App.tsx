@@ -2,7 +2,7 @@ import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { Home, Wallet, ReceiptText, Users, Sparkles, LayoutGrid, ChevronRight, Calendar, HandCoins, LogOut, MessageSquare, X } from 'lucide-react';
 import Dashboard from './components/Dashboard';
 import Accounts from './components/Accounts';
-import Transactions from './components/Transactions';
+import Transactions, { type TransactionsFilterRequest } from './components/Transactions';
 import Settings from './components/Settings';
 import Splits from './components/Splits';
 import SplashScreen from './components/SplashScreen';
@@ -22,6 +22,7 @@ import AccountStatement from './components/AccountStatement';
 import AppTour from './components/AppTour';
 import BillAlertBanner from './components/BillAlertBanner';
 import { UpdatePrompt } from './components/UpdatePrompt';
+import { useSoftKeyboardOpen } from './useSoftKeyboardOpen';
 import type { Account } from './types';
 import SmsReader from './services/SmsService';
 import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
@@ -32,10 +33,18 @@ export type Tab = 'dashboard' | 'accounts' | 'transactions' | 'insights' | 'sett
 function App() {
   const { data, addToSmsQueue, isAuthenticated, setAuthenticated } = useFinance();
   const [activeTab, setActiveTab] = useState<Tab>('dashboard');
+  const softKeyboardOpen = useSoftKeyboardOpen();
   const [showSplash, setShowSplash] = useState(true);
   // The account AND the cycle to open it at: a Statements row names a specific closed month, and
   // carrying only the account would land every one of them on today's cycle instead.
   const [selectedAccountForStatement, setSelectedAccountForStatement] = useState<{ account: Account; cycle?: string } | null>(null);
+  // "View all" under a debit card's or an asset's Recent Activity: the Transactions tab stays mounted, so the jump is handed to
+  // it as a request, and the nonce makes asking for the same card twice still count.
+  const [txFilterRequest, setTxFilterRequest] = useState<TransactionsFilterRequest | null>(null);
+  const openTransactionsFor = (accountId: string) => {
+    setTxFilterRequest({ accountId, nonce: Date.now() });
+    setActiveTab('transactions');
+  };
   const [isHubOpen, setIsHubOpen] = useState(false);
   const [isAskVaultOpen, setIsAskVaultOpen] = useState(false);
   const mainTabs: Tab[] = ['dashboard', 'accounts', 'transactions', 'settings'];
@@ -449,7 +458,7 @@ function App() {
         </div>
         
         <div className="fade-in" style={{ display: activeTab === 'transactions' ? 'block' : 'none' }}>
-          <Transactions />
+          <Transactions filterRequest={txFilterRequest} />
         </div>
 
         {/* Dynamic/Resetting Tabs (unmount on change to reset scroll) */}
@@ -462,8 +471,8 @@ function App() {
           </div>
         )}
 
-        {activeTab === 'wealth' && <div className="fade-in" style={{ height: '100%' }}><Wealth onExit={() => setActiveTab('dashboard')} /></div>}
-        {activeTab === 'cards' && <div className="fade-in" style={{ height: '100%' }}><CreditCards onExit={() => setActiveTab('dashboard')} onViewStatement={(acc, cycle) => setSelectedAccountForStatement({ account: acc, cycle })} /></div>}
+        {activeTab === 'wealth' && <div className="fade-in" style={{ height: '100%' }}><Wealth onExit={() => setActiveTab('dashboard')} onViewAccountTransactions={openTransactionsFor} /></div>}
+        {activeTab === 'cards' && <div className="fade-in" style={{ height: '100%' }}><CreditCards onExit={() => setActiveTab('dashboard')} onViewStatement={(acc, cycle) => setSelectedAccountForStatement({ account: acc, cycle })} onViewCardTransactions={openTransactionsFor} /></div>}
         {activeTab === 'insights' && <div className="fade-in"><Insights /></div>}
         {activeTab === 'settings' && <div className="fade-in"><Settings /></div>}
         {/* height:100% like wealth and cards above: it gives the subview a definite box to measure
@@ -488,8 +497,10 @@ function App() {
       )}
 
       {/* Bottom Navigation */}
-      <div className="nav-scrim" aria-hidden="true" />
-      <div className="nav-links">
+      {/* Hidden while the on-screen keyboard is up: Android shrinks the WebView for it, so the
+          fixed nav would otherwise ride up on top of the keyboard over the field being edited. */}
+      <div className={`nav-scrim${softKeyboardOpen ? ' nav-hidden' : ''}`} aria-hidden="true" />
+      <div className={`nav-links${softKeyboardOpen ? ' nav-hidden' : ''}`}>
         {activeIndex !== -1 && (
           <div
             className="nav-active-pill"

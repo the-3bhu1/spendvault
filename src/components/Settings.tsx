@@ -2586,7 +2586,7 @@ export default function Settings() {
           <button className="btn btn-secondary text-xs" style={{ borderRadius: '20px' }} onClick={() => navigateTo('profile')}>details</button>
         </div>
 
-        <div style={{ paddingBottom: '2rem' }} className="tour-profile-features">
+        <div className="tour-profile-features">
           <SectionHeader title="preferences" first={true} />
           <div className="grid" style={{ gridTemplateColumns: 'repeat(2, 1fr)', gap: '1rem' }}>
             <GridButton icon={Tags} label="Categories" onClick={() => navigateTo('categories')} />

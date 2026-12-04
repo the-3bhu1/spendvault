@@ -226,7 +226,12 @@ function currentDayStr(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-export function Wealth({ onExit }: { onExit?: () => void }) {
+export function Wealth({ onExit, onViewAccountTransactions }: {
+  onExit?: () => void;
+  /** Opens the Transactions tab filtered to one account: the "View all" link under an asset's
+   *  Recent Activity. */
+  onViewAccountTransactions?: (accountId: string) => void;
+}) {
   const { data, updateAccount } = useFinance();
 
   // Logo interaction states (long press / tap on hero mark) — the sheet, viewer and editor are the
@@ -1358,6 +1363,11 @@ export function Wealth({ onExit }: { onExit?: () => void }) {
     const shown = [...ledger]
       .sort((a, b) => b.date.localeCompare(a.date) || (b.order ?? 0) - (a.order ?? 0) || b.id.localeCompare(a.id))
       .slice(0, 5);
+    // What "View all" opens, counted the way the Transactions filter counts it (the account itself, or
+    // the card a purchase was paid with; zero-amount rows skipped), not from `ledger`: that leaves
+    // out reward-unit rows the ledger screen lists, so it could promise a smaller number than appears.
+    const ledgerCount = data.transactions
+      .filter(t => (t.accountId === account.id || t.paidViaCardId === account.id) && t.amount > 0).length;
 
     // 1M needs a rupee ledger to walk day by day, which is why a points wallet is offered the monthly
     // windows only — the same way the metric cycler drops a stop a class can't answer.
@@ -1553,7 +1563,7 @@ export function Wealth({ onExit }: { onExit?: () => void }) {
           </>, { gutter: DETAIL_GUTTER, heading: monthLabel })}
         </div>
 
-        <div style={{ padding: `1.5rem ${DETAIL_GUTTER} 0.5rem` }}>
+        <div style={{ padding: `1.5rem ${DETAIL_GUTTER} 0` }}>
           {/* No count: this list is neither collapsible nor filtered, so the number only ever
             restated the rows immediately below it. */}
           {renderSectionHeading('Recent Activity', null)}
@@ -1586,6 +1596,20 @@ export function Wealth({ onExit }: { onExit?: () => void }) {
                   </div>
                 );
               })}
+              {/* The same link a debit card's screen ends with: only when the ledger holds more
+                  than these five. */}
+              {onViewAccountTransactions && ledgerCount > shown.length && (
+                <div className="flex justify-center" style={{ paddingTop: '0.75rem' }}>
+                  <button
+                    onClick={() => onViewAccountTransactions(account.id)}
+                    // No bottom padding: the link is the screen's last line, and the page's own bottom
+                    // gap is what should separate it from the nav.
+                    style={{ color: 'var(--accent)', fontSize: '0.85rem', fontWeight: 600, textDecoration: 'underline', opacity: 0.9, cursor: 'pointer', padding: '0.5rem 1rem 0' }}
+                  >
+                    View all {ledgerCount} in Transactions
+                  </button>
+                </div>
+              )}
             </>
           )}
         </div>
@@ -1594,7 +1618,7 @@ export function Wealth({ onExit }: { onExit?: () => void }) {
   };
 
   return (
-    <div style={{ background: 'var(--bg-primary)', paddingBottom: '100px' }}>
+    <div style={{ background: 'var(--bg-primary)' }}>
       {/* ───────────────────────── Level 1: the category tree ───────────────────────── */}
       {!selectedAsset && !category && (
         <>

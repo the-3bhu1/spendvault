@@ -25,6 +25,9 @@ interface CustomDatePickerProps {
   isOpen: boolean;
   onClose: () => void;
   label?: string;
+  /** Last pickable day (yyyy-MM-dd). Later days are greyed out and can't be chosen; months and years
+   *  wholly after it can't be paged or jumped to. */
+  maxDate?: string;
 }
 
 type ViewMode = 'calendar' | 'selector';
@@ -33,7 +36,8 @@ const DatePickerPanel: React.FC<Omit<CustomDatePickerProps, 'isOpen'>> = ({
   value,
   onChange,
   onClose,
-  label = "Select Date"
+  label = "Select Date",
+  maxDate
 }) => {
   const selectedDate = useMemo(() => value ? parseISO(value) : new Date(), [value]);
   const [viewDate, setViewDate] = useState(selectedDate);
@@ -63,13 +67,31 @@ const DatePickerPanel: React.FC<Omit<CustomDatePickerProps, 'isOpen'>> = ({
      in the middle rather than "center-ish". */
   const VISIBLE_YEARS = 5;
   const activeYear = getYear(viewDate);
-  const yearStart = activeYear - Math.floor(VISIBLE_YEARS / 2) + yearPageOffset;
+  // With a limit, the list ends at the limit's year rather than offering years that can't be picked:
+  // the selection sits in the middle until that would run past it, then the window stops there
+  // (2022–2026 with 2026 at the bottom, not 2024–2028 with two dead rows). Paging steps from that
+  // clamped window, so going up and back down returns to the same five years.
+  const maxYear = maxDate ? Number(maxDate.slice(0, 4)) : undefined;
+  const centredStart = activeYear - Math.floor(VISIBLE_YEARS / 2);
+  const lastStart = maxYear === undefined ? Infinity : maxYear - VISIBLE_YEARS + 1;
+  const yearStart = Math.min(Math.min(centredStart, lastStart) + yearPageOffset, lastStart);
   const visibleYears = Array.from({ length: VISIBLE_YEARS }, (_, i) => yearStart + i);
+  const canPageYearsDown = maxYear === undefined || yearStart + VISIBLE_YEARS - 1 < maxYear;
+
+  // String compares are exact here: every date is yyyy-MM-dd or yyyy-MM.
+  const maxMonth = maxDate?.slice(0, 7);
+  const isDayAfterMax = (date: Date) => !!maxDate && format(date, 'yyyy-MM-dd') > maxDate;
+  const isMonthAfterMax = (date: Date) => !!maxMonth && format(date, 'yyyy-MM') > maxMonth;
+  const canGoNext = !isMonthAfterMax(addMonths(monthStart, 1));
+  // Jumping to a later year from the selector can land past the limit (Dec of next year when the
+  // limit is this April); pull the view back to the limit's month rather than show a dead grid.
+  const clampToMax = (date: Date) => (maxDate && isMonthAfterMax(date) ? startOfMonth(parseISO(maxDate)) : date);
 
   const handlePrevMonth = () => setViewDate(subMonths(viewDate, 1));
-  const handleNextMonth = () => setViewDate(addMonths(viewDate, 1));
+  const handleNextMonth = () => { if (canGoNext) setViewDate(addMonths(viewDate, 1)); };
   
   const handleDateSelect = (date: Date) => {
+    if (isDayAfterMax(date)) return;
     onChange(format(date, 'yyyy-MM-dd'));
     onClose();
   };
@@ -118,8 +140,10 @@ const DatePickerPanel: React.FC<Omit<CustomDatePickerProps, 'isOpen'>> = ({
                     </button>
                     <button 
                       onClick={handleNextMonth}
+                      disabled={!canGoNext}
+                      aria-label="Next month"
                       className="flex-center"
-                      style={{ width: '32px', height: '32px', borderRadius: '8px', background: 'var(--bg-hover)', border: '1px solid var(--border-color)' }}
+                      style={{ width: '32px', height: '32px', borderRadius: '8px', background: 'var(--bg-hover)', border: '1px solid var(--border-color)', opacity: canGoNext ? 1 : 0.3, cursor: canGoNext ? 'pointer' : 'default' }}
                     >
                       <ChevronRight size={18} />
                     </button>
@@ -137,19 +161,22 @@ const DatePickerPanel: React.FC<Omit<CustomDatePickerProps, 'isOpen'>> = ({
                     const isSelected = isSameDay(date, selectedDate);
                     const isCurrentMonth = isSameMonth(date, monthStart);
                     const isCurrentDay = isToday(date);
+                    const isDisabled = isDayAfterMax(date);
 
                     return (
                       <div
                         key={i}
                         onClick={() => handleDateSelect(date)}
-                        className="flex-center text-mono clickable"
+                        aria-disabled={isDisabled || undefined}
+                        className={`flex-center text-mono${isDisabled ? '' : ' clickable'}`}
                         style={{
                           height: '40px',
                           fontSize: '0.8rem',
                           borderRadius: '10px',
                           background: isSelected ? 'var(--success)' : 'transparent',
                           color: isSelected ? '#000' : (isCurrentMonth ? 'var(--text-primary)' : 'var(--text-secondary)'),
-                          opacity: isCurrentMonth ? 1 : 0.3,
+                          opacity: isDisabled ? 0.18 : (isCurrentMonth ? 1 : 0.3),
+                          cursor: isDisabled ? 'default' : undefined,
                           position: 'relative',
                           fontWeight: isSelected || isCurrentDay ? 800 : 400
                         }}
@@ -173,7 +200,7 @@ const DatePickerPanel: React.FC<Omit<CustomDatePickerProps, 'isOpen'>> = ({
             ) : (
               <div className="flex-col flex-1" style={{ minHeight: '0' }}>
                 <div className="flex justify-between row-with-action align-center" style={{ marginBottom: '1rem' }}>
-                  <span className="text-xs font-bold text-muted uppercase tracking-widest">Jump to Date</span>
+                  <span className="text-xs text-mono text-muted">Jump to Date</span>
                   <button 
                     onClick={() => setViewMode('calendar')}
                     className="text-xs font-bold text-primary text-mono uppercase"
@@ -187,9 +214,11 @@ const DatePickerPanel: React.FC<Omit<CustomDatePickerProps, 'isOpen'>> = ({
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px', flex: 1 }}>
                     {months.map((m, i) => {
                       const isCurrent = getMonth(viewDate) === i;
+                      const isDisabled = isMonthAfterMax(setMonth(startOfMonth(viewDate), i));
                       return (
                         <button
                           key={m}
+                          disabled={isDisabled}
                           onClick={() => {
                             setViewDate(setMonth(viewDate, i));
                             setViewMode('calendar');
@@ -202,7 +231,8 @@ const DatePickerPanel: React.FC<Omit<CustomDatePickerProps, 'isOpen'>> = ({
                             fontWeight: isCurrent ? 800 : 400,
                             background: isCurrent ? 'var(--primary-soft)' : 'var(--bg-hover)',
                             border: `1px solid ${isCurrent ? 'var(--accent)' : 'var(--border-color)'}`,
-                            color: isCurrent ? 'var(--accent)' : 'var(--text-primary)'
+                            color: isCurrent ? 'var(--accent)' : 'var(--text-primary)',
+                            opacity: isDisabled ? 0.3 : 1
                           }}
                         >
                           {m}
@@ -234,7 +264,7 @@ const DatePickerPanel: React.FC<Omit<CustomDatePickerProps, 'isOpen'>> = ({
                         return (
                           <button
                             key={y}
-                            onClick={() => { setViewDate(setYear(viewDate, y)); setYearPageOffset(0); }}
+                            onClick={() => { setViewDate(clampToMax(setYear(viewDate, y))); setYearPageOffset(0); }}
                             className="text-mono"
                             style={{
                               padding: '0.35rem 0',
@@ -252,10 +282,11 @@ const DatePickerPanel: React.FC<Omit<CustomDatePickerProps, 'isOpen'>> = ({
                         );
                       })}
                     </div>
-                    <button 
-                      onClick={() => setYearPageOffset(prev => prev + VISIBLE_YEARS)}
+                    <button
+                      onClick={() => { if (canPageYearsDown) setYearPageOffset(prev => prev + VISIBLE_YEARS); }}
+                      disabled={!canPageYearsDown}
                       className="flex-center text-muted"
-                      style={{ padding: '0.4rem 0', minHeight: '32px', flexShrink: 0 }}
+                      style={{ padding: '0.4rem 0', minHeight: '32px', flexShrink: 0, opacity: canPageYearsDown ? 1 : 0.25 }}
                     >
                       <ChevronLeft size={14} style={{ transform: 'rotate(-90deg)' }} />
                     </button>

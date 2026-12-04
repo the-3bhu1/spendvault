@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { useFinance } from '../FinanceContext';
-import { formatCurrency, formatDateString, STATS_EXCLUDED_CATEGORIES, CATEGORY_PALETTE, ACCOUNT_PALETTE, getDistinctChartColors, isCountableTransaction, accountNameOf } from '../utils';
+import { formatCurrency, formatDateString, getCurrentMonthStr, STATS_EXCLUDED_CATEGORIES, CATEGORY_PALETTE, ACCOUNT_PALETTE, getDistinctChartColors, isCountableTransaction, accountNameOf } from '../utils';
 import { TrendingUp, TrendingDown, Star, Trophy, Calendar, ArrowUpRight, ArrowDownRight, Zap, Activity, Hash, Target, Pencil, Trash2, Check, X } from 'lucide-react';
 
 
@@ -96,13 +96,22 @@ export default function Insights() {
     return Array.from(months).sort().reverse();
   }, [data.transactions]);
 
-  const [selectedMonth, setSelectedMonth] = useState<string>(availableMonths[0] || '');
+  // Opens on the latest month that has started, not simply the latest month in the list: a list
+  // can run ahead of today. A card set to credit its cashback in the same cycle books that credit
+  // on the statement close date, so on 30 Nov a card closing on the 12th already holds a 12 Dec
+  // transaction, and the screen used to open on an empty December. Future months stay pickable.
+  const defaultMonth = useMemo(() => {
+    const thisMonth = getCurrentMonthStr();
+    return availableMonths.find(m => m <= thisMonth) ?? availableMonths[0] ?? '';
+  }, [availableMonths]);
+
+  const [selectedMonth, setSelectedMonth] = useState<string>(defaultMonth);
 
   useEffect(() => {
     if (availableMonths.length > 0 && (!selectedMonth || !availableMonths.includes(selectedMonth))) {
-      setSelectedMonth(availableMonths[0]);
+      setSelectedMonth(defaultMonth);
     }
-  }, [availableMonths, selectedMonth]);
+  }, [availableMonths, selectedMonth, defaultMonth]);
 
   const insights = useMemo<{
     displayMonth: string;
