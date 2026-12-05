@@ -4,7 +4,7 @@
 import {
   Train, ShoppingBag, Utensils, Car, Zap, HeartPulse, Film, BadgeIndianRupee, Banknote,
   CreditCard, ArrowRightLeft, Home, Handshake, Gift, ChartNoAxesCombined, ChartCandlestick,
-  Gem, HandCoins, MoreHorizontal, Coins, Landmark, WalletCards, WalletMinimal, BarChart3,
+  Gem, HandCoins, MoreHorizontal, Coins, Landmark, WalletCards, Ticket, WalletMinimal, BarChart3,
   TrendingUp, Medal, Wallet, ShieldUser, ChartLine, ArchiveX, Fuel, PiggyBank, Scale, BadgeMinus,
   PackageArrowBendUpLeft
 } from 'lucide-react';
@@ -69,6 +69,7 @@ export const getAccountEmoji = (
     case 'debit_card': return '🪪';
     case 'bank_account': return '🏦';
     case 'e_wallet': return '🪙';
+    case 'gift_card': return '🎟️';
     case 'stocks':
     case 'investment': return '📈';
     case 'mutual_funds': return '💹';
@@ -100,6 +101,9 @@ export const getAccountTypeIcon = (type: string, size = 18, archived = false) =>
       return <ShieldUser size={size} />;
     case 'e_wallet':
       return <WalletCards size={size} />;
+    case 'gift_card':
+      // Not Gift: that's the rewards wallet. A voucher is a ticket you hand over at the till.
+      return <Ticket size={size} />;
     case 'rewards':
       return <Gift size={size} />;
     case 'cash':
@@ -132,6 +136,7 @@ export const ACCOUNT_TYPE_LABELS: Record<string, string> = {
   debit_card: 'Debit Cards',
   cash: 'Physical Cash',
   e_wallet: 'E-Wallets',
+  gift_card: 'Gift Cards',
   rewards: 'Rewards & Cashback',
   epf: 'EPF (Provident Fund)',
   stocks: 'Stocks & Investments',
@@ -146,6 +151,7 @@ export const ACCOUNT_TYPE_ORDER: Record<string, number> = {
   debit_card: 2,
   cash: 3,
   e_wallet: 4,
+  gift_card: 4.5, // spendable money, beside the wallets
   rewards: 5,
   epf: 6,
   stocks: 7,

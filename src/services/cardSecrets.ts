@@ -1,7 +1,7 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import type { Account } from '../types';
 
-// Card details never reach storage in the clear, and CVVs never reach a backup at all.
+// Card and bank details never reach storage in the clear, and CVVs and MPINs never reach a backup at all.
 //
 // In memory an account carries `cardDetails` in plaintext as before, so every screen reads it
 // unchanged. At the storage boundary (FinanceContext's persist effect) the CVV is swapped for
@@ -86,88 +86,141 @@ export const decryptSecret = async (ciphertext: string): Promise<string | null> 
 
 // ---- the storage and export boundaries (pure) --------------------------------------------------
 
-const DETAIL_FIELDS = ['cardholderName', 'cardNumber', 'expiryMonth', 'expiryYear'] as const;
-type DetailField = typeof DETAIL_FIELDS[number];
-type CardDetailsOf = NonNullable<Account['cardDetails']>;
+/*
+ * Two kinds of saved details go through the same boundary, each a pair of one SECRET and a set of
+ * DETAILS:
+ *   - a card's `cardDetails`: the CVV, and the cardholder name, number and expiry (plus a gift
+ *     card's PIN, which rides with its number: kept in backups, because a restored gift card
+ *     without its PIN can't be spent);
+ *   - a bank account's `bankDetails`: the MPIN, and the holder name, account number, IFSC,
+ *     customer ID and notes.
+ * The secret is sealed alone and never reaches a backup; the details are sealed together as
+ * `detailsEnc` on the device and exported in plaintext, so a restore brings them back.
+ */
+interface SecretShape {
+  key: 'cardDetails' | 'bankDetails';
+  secret: string;
+  secretEnc: string;
+  fields: readonly string[];
+}
+const SHAPES: readonly SecretShape[] = [
+  { key: 'cardDetails', secret: 'cvv', secretEnc: 'cvvEnc', fields: ['cardholderName', 'cardNumber', 'expiryMonth', 'expiryYear', 'pin'] },
+  { key: 'bankDetails', secret: 'mpin', secretEnc: 'mpinEnc', fields: ['holderName', 'accountNumber', 'ifsc', 'customerId', 'notes'] },
+];
 
-const packDetails = (cd: CardDetailsOf): string | null => {
-  const picked: Partial<Pick<CardDetailsOf, DetailField>> = {};
-  for (const f of DETAIL_FIELDS) if (cd[f] !== undefined && cd[f] !== '') (picked as Record<string, unknown>)[f] = cd[f];
+type Bag = Record<string, unknown>;
+
+const packDetails = (d: Bag, shape: SecretShape): string | null => {
+  const picked: Bag = {};
+  for (const f of shape.fields) if (d[f] !== undefined && d[f] !== '') picked[f] = d[f];
   return Object.keys(picked).length ? JSON.stringify(picked) : null;
 };
 
-const withoutDetails = (cd: CardDetailsOf): CardDetailsOf => {
-  const rest = { ...cd };
-  for (const f of DETAIL_FIELDS) delete rest[f];
+const withoutDetails = (d: Bag, shape: SecretShape): Bag => {
+  const rest = { ...d };
+  for (const f of shape.fields) delete rest[f];
   return rest;
 };
 
+const sealBag = (d: Bag, shape: SecretShape, sealed: Map<string, string>, missing: Set<string>): Bag => {
+  const secret = d[shape.secret] as string | undefined;
+  const packed = packDetails(d, shape);
+  if (!secret && !packed) return d;
+  let out = d;
+  if (secret) {
+    // A stale ciphertext beside a plaintext secret is an older value: the plaintext wins.
+    const { [shape.secret]: _plain, [shape.secretEnc]: _stale, ...rest } = out;
+    const enc = sealed.get(secret);
+    if (!enc) missing.add(secret);
+    out = { ...rest, ...(enc ? { [shape.secretEnc]: enc } : {}) };
+  }
+  if (packed) {
+    const enc = sealed.get(packed);
+    if (enc) {
+      const { detailsEnc: _stale, ...rest } = withoutDetails(out, shape);
+      out = { ...rest, detailsEnc: enc };
+    } else {
+      missing.add(packed);
+      const { detailsEnc: _stale, ...rest } = out;
+      out = rest;
+    }
+  }
+  return out;
+};
+
+const openBag = (d: Bag, shape: SecretShape, opened: Map<string, string | null>): Bag => {
+  let out = d;
+  const secretEnc = out[shape.secretEnc] as string | undefined;
+  const secret = secretEnc ? opened.get(secretEnc) : null;
+  if (secret) {
+    const { [shape.secretEnc]: _enc, ...rest } = out;
+    out = { ...rest, [shape.secret]: secret };
+  }
+  const detailsEnc = out.detailsEnc as string | undefined;
+  const details = detailsEnc ? opened.get(detailsEnc) : null;
+  if (details) {
+    const { detailsEnc: _enc, ...rest } = out;
+    out = { ...JSON.parse(details), ...rest };
+  }
+  return out;
+};
+
+/** Every ciphertext in these accounts, to decrypt once on launch. */
+export const ciphertextsOf = (accounts: Account[]): string[] =>
+  [...new Set(accounts.flatMap(a => SHAPES.flatMap(shape => {
+    const d = a[shape.key] as Bag | undefined;
+    return [d?.[shape.secretEnc], d?.detailsEnc];
+  })).filter((e): e is string => typeof e === 'string' && !!e))];
+
 /**
- * Accounts as they go to storage. Each plaintext CVV is replaced by its ciphertext from `sealed`
- * (plaintext → ciphertext) as `cvvEnc`, and the cardholder name, number and expiry together by
- * theirs as `detailsEnc`. `missing` lists plaintexts with no ciphertext yet — encrypt those, add
- * them to `sealed`, and seal again. Meanwhile an unsealed CVV is left out, while unsealed details
- * stay in the clear rather than be lost. Ciphertexts not yet opened this launch are kept as they are.
+ * Accounts as they go to storage. Each plaintext secret (CVV, MPIN) is replaced by its ciphertext
+ * from `sealed` (plaintext → ciphertext), and each set of details by theirs as `detailsEnc`.
+ * `missing` lists plaintexts with no ciphertext yet — encrypt those, add them to `sealed`, and seal
+ * again. Meanwhile an unsealed secret is left out, while unsealed details stay in the clear rather
+ * than be lost. Ciphertexts not yet opened this launch are kept as they are.
  */
 export const sealAccounts = (accounts: Account[], sealed: Map<string, string>): { accounts: Account[]; missing: string[] } => {
   const missing = new Set<string>();
   const out = accounts.map(acc => {
-    if (!acc.cardDetails) return acc;
-    let cd = acc.cardDetails;
-    const cvv = cd.cvv;
-    const packed = packDetails(cd);
-    if (!cvv && !packed) return acc;
-    if (cvv) {
-      // A stale cvvEnc beside a plaintext CVV is an older value: the plaintext wins.
-      const { cvv: _plain, cvvEnc: _stale, ...rest } = cd;
-      const enc = sealed.get(cvv);
-      if (!enc) missing.add(cvv);
-      cd = { ...rest, ...(enc ? { cvvEnc: enc } : {}) };
+    let next = acc;
+    for (const shape of SHAPES) {
+      const d = acc[shape.key] as Bag | undefined;
+      if (!d) continue;
+      const bag = sealBag(d, shape, sealed, missing);
+      if (bag !== d) next = { ...next, [shape.key]: bag };
     }
-    if (packed) {
-      const enc = sealed.get(packed);
-      if (enc) {
-        const { detailsEnc: _stale, ...rest } = withoutDetails(cd);
-        cd = { ...rest, detailsEnc: enc };
-      } else {
-        missing.add(packed);
-        const { detailsEnc: _stale, ...rest } = cd;
-        cd = rest;
-      }
-    }
-    return { ...acc, cardDetails: cd };
+    return next;
   });
   return { accounts: out, missing: [...missing] };
 };
 
 /**
- * Accounts as they come out of storage: each `cvvEnc` and `detailsEnc` swapped for what `opened`
- * holds for it (ciphertext → plaintext, or null when unreadable — then the ciphertext is kept as it
- * is, so the device that sealed it can still open it if the data goes back there). Plaintext from
- * before encryption, or from an old backup, is left for the next save to seal.
+ * Accounts as they come out of storage: each ciphertext swapped for what `opened` holds for it
+ * (ciphertext → plaintext, or null when unreadable — then the ciphertext is kept as it is, so the
+ * device that sealed it can still open it if the data goes back there). Plaintext from before
+ * encryption, or from an old backup, is left for the next save to seal.
  */
 export const openAccounts = (accounts: Account[], opened: Map<string, string | null>): Account[] =>
   accounts.map(acc => {
-    if (!acc.cardDetails) return acc;
-    let cd = acc.cardDetails;
-    const cvv = cd.cvvEnc ? opened.get(cd.cvvEnc) : null;
-    if (cvv) {
-      const { cvvEnc: _enc, ...rest } = cd;
-      cd = { ...rest, cvv };
+    let next = acc;
+    for (const shape of SHAPES) {
+      const d = acc[shape.key] as Bag | undefined;
+      if (!d) continue;
+      const bag = openBag(d, shape, opened);
+      if (bag !== d) next = { ...next, [shape.key]: bag };
     }
-    const details = cd.detailsEnc ? opened.get(cd.detailsEnc) : null;
-    if (details) {
-      const { detailsEnc: _enc, ...rest } = cd;
-      cd = { ...JSON.parse(details), ...rest };
-    }
-    return cd === acc.cardDetails ? acc : { ...acc, cardDetails: cd };
+    return next;
   });
 
-/** Accounts as they go into a backup: no CVV in any form, and no ciphertext only this device can open. */
+/** Accounts as they go into a backup: no CVV or MPIN in any form, and no ciphertext only this device can open. */
 export const stripCardSecrets = (accounts: Account[]): Account[] =>
   accounts.map(acc => {
-    const cd = acc.cardDetails;
-    if (!cd || (!('cvv' in cd) && !('cvvEnc' in cd) && !('detailsEnc' in cd))) return acc;
-    const { cvv: _plain, cvvEnc: _enc, detailsEnc: _details, ...rest } = cd;
-    return { ...acc, cardDetails: rest };
+    let next = acc;
+    for (const shape of SHAPES) {
+      const d = acc[shape.key] as Bag | undefined;
+      if (!d || (!(shape.secret in d) && !(shape.secretEnc in d) && !('detailsEnc' in d))) continue;
+      const { [shape.secret]: _plain, [shape.secretEnc]: _enc, detailsEnc: _details, ...rest } = d;
+      next = { ...next, [shape.key]: rest };
+    }
+    return next;
   });

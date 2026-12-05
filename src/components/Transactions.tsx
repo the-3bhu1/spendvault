@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { accountByDigits } from '../services/smsAccountMatch';
 import { format } from 'date-fns';
 import { useFinance } from '../FinanceContext';
 import { ScrollToTopButton } from './ScrollToTopButton';
@@ -542,7 +543,7 @@ export interface TransactionsFilterRequest {
 export default function Transactions({ filterRequest }: { filterRequest?: TransactionsFilterRequest | null } = {}) {
   const { data, smsQueue, smsScreening, removeFromSmsQueue, reorderTransactions, deleteTransaction } = useFinance();
 
-  const ACCOUNT_TYPE_ORDER = ['bank_account', 'credit_card', 'debit_card', 'cash', 'e_wallet', 'rewards', 'stocks', 'mutual_funds', 'commodity'];
+  const ACCOUNT_TYPE_ORDER = ['bank_account', 'credit_card', 'debit_card', 'cash', 'e_wallet', 'gift_card', 'rewards', 'stocks', 'mutual_funds', 'commodity'];
   const sortByAccountType = (a: { type: string }, b: { type: string }) => {
     const ai = ACCOUNT_TYPE_ORDER.indexOf(a.type);
     const bi = ACCOUNT_TYPE_ORDER.indexOf(b.type);
@@ -571,10 +572,9 @@ export default function Transactions({ filterRequest }: { filterRequest?: Transa
       const tx = smsQueue[0];
       const { amount, type, merchant, source, sourceIdentifier, timestamp, relationKind } = tx;
 
-      const cardMatch = sourceIdentifier
-        ? data.accounts.find(a => a.cardDetails?.cardNumber?.endsWith(sourceIdentifier))
-        : undefined;
-      // Gemini's pick (Smarter SMS Filter) sits between the two: card digits are exact, but a bank
+      // The SMS's masked digits against every saved card number and bank account number.
+      const cardMatch = accountByDigits(data.accounts, sourceIdentifier, source);
+      // Gemini's pick (Smarter SMS Filter) sits between the two: saved digits are exact, but a bank
       // name alone can't tell "Swiggy x HDFC" from "HDFC" or "HDFC Debit".
       const aiMatch = tx.aiAccountId ? data.accounts.find(a => a.id === tx.aiAccountId && !a.archived) : undefined;
       const matchedAccount = cardMatch ?? aiMatch ?? data.accounts.find(a => {

@@ -49,7 +49,7 @@ type WealthCategory = 'portfolio' | 'assets' | 'retirement';
 type PortfolioFilter = 'all' | 'mf' | 'stocks' | 'commodity';
 // "other" catches debit cards, rewards wallets and user-created custom account types — every
 // liquid type that isn't a bank account, cash or an e-wallet.
-type AssetsFilter = 'all' | 'bank' | 'cash' | 'ewallet' | 'other';
+type AssetsFilter = 'all' | 'bank' | 'cash' | 'ewallet' | 'giftcard' | 'other';
 
 // Which figure a holding row shows on its right. Cycled from a pill on the section header, so the
 // numbers a holding has are all reachable from the list instead of only inside its detail screen.
@@ -389,6 +389,9 @@ export function Wealth({ onExit, onViewAccountTransactions }: {
       bank: live.filter((a: Account) => a.type === 'bank_account'),
       cash: live.filter((a: Account) => a.type === 'cash'),
       ewallet: live.filter((a: Account) => a.type === 'e_wallet'),
+      // Their own section: a voucher is spendable money, but only at one brand and only until a
+      // date, so it reads wrong filed under "Other" beside debit cards and ledgers.
+      giftcard: live.filter((a: Account) => a.type === 'gift_card'),
       // Debit cards, rewards wallets, offset ledgers, and anything the user defined themselves.
       // Grouped rather than dropped so the Assets total matches the money the user actually holds.
       // 'offset' is named explicitly because it used to be a custom type and was counted here via
@@ -417,7 +420,7 @@ export function Wealth({ onExit, onViewAccountTransactions }: {
   }, [activeAccounts]);
 
   const liquidAccounts = useMemo(
-    () => [...liquidGroups.bank, ...liquidGroups.cash, ...liquidGroups.ewallet, ...liquidGroups.other],
+    () => [...liquidGroups.bank, ...liquidGroups.cash, ...liquidGroups.ewallet, ...liquidGroups.giftcard, ...liquidGroups.other],
     [liquidGroups]
   );
 
@@ -472,6 +475,7 @@ export function Wealth({ onExit, onViewAccountTransactions }: {
       bank: sum(liquidGroups.bank),
       cash: sum(liquidGroups.cash),
       ewallet: sum(liquidGroups.ewallet),
+      giftcard: sum(liquidGroups.giftcard),
       other: sum(liquidGroups.other),
     };
   }, [liquidGroups, liquidAccounts, data.transactions, currentMonth]);
@@ -488,6 +492,7 @@ export function Wealth({ onExit, onViewAccountTransactions }: {
       bank: delta(liquidGroups.bank),
       cash: delta(liquidGroups.cash),
       ewallet: delta(liquidGroups.ewallet),
+      giftcard: delta(liquidGroups.giftcard),
       other: delta(liquidGroups.other),
     };
   }, [liquidGroups, liquidAccounts, data.transactions, currentMonth]);
@@ -909,6 +914,7 @@ export function Wealth({ onExit, onViewAccountTransactions }: {
     e_wallet: 'E-Wallet',
     debit_card: 'Debit Card',
     rewards: 'Rewards Wallet',
+    gift_card: 'Gift Card',
     offset: 'Offset Ledger',
   };
 
@@ -1059,7 +1065,7 @@ export function Wealth({ onExit, onViewAccountTransactions }: {
     tabs: { v: T; label: string }[],
     active: T,
     onSelect: (v: T) => void,
-    opts: { marginTop: string; flexible?: boolean }
+    opts: { marginTop: string; flexible?: boolean; scrollable?: boolean }
   ) => (
     <FilterPills
       tabs={tabs}
@@ -1067,6 +1073,7 @@ export function Wealth({ onExit, onViewAccountTransactions }: {
       onSelect={onSelect}
       marginTop={opts.marginTop}
       flexible={opts.flexible}
+      scrollable={opts.scrollable}
       tourClass="tour-wealth-tabs"
       buttonTourClass="tour-wealth-tab-btn"
     />
@@ -1938,8 +1945,9 @@ export function Wealth({ onExit, onViewAccountTransactions }: {
           liquidGroups.bank.length > 0 ? { v: 'bank' as const, label: 'Bank' } : null,
           liquidGroups.cash.length > 0 ? { v: 'cash' as const, label: 'Cash' } : null,
           liquidGroups.ewallet.length > 0 ? { v: 'ewallet' as const, label: 'Wallets' } : null,
+          liquidGroups.giftcard.length > 0 ? { v: 'giftcard' as const, label: 'Gift Cards' } : null,
           liquidGroups.other.length > 0 ? { v: 'other' as const, label: 'Other' } : null,
-        ].filter((t): t is { v: 'bank' | 'cash' | 'ewallet' | 'other'; label: string } => t !== null);
+        ].filter((t): t is { v: Exclude<AssetsFilter, 'all'>; label: string } => t !== null);
         const tabs: { v: AssetsFilter; label: string }[] = presentTabs.length < 2
           ? []
           : [{ v: 'all', label: 'All' }, ...presentTabs];
@@ -1963,6 +1971,7 @@ export function Wealth({ onExit, onViewAccountTransactions }: {
           ...(activeFilter === 'all' || activeFilter === 'bank' ? liquidGroups.bank : []),
           ...(activeFilter === 'all' || activeFilter === 'cash' ? liquidGroups.cash : []),
           ...(activeFilter === 'all' || activeFilter === 'ewallet' ? liquidGroups.ewallet : []),
+          ...(activeFilter === 'all' || activeFilter === 'giftcard' ? liquidGroups.giftcard : []),
           ...(activeFilter === 'all' || activeFilter === 'other' ? liquidGroups.other : []),
         ];
         const excludedRows = visibleLiquid.filter(isExcludedFromTotal);
@@ -1980,7 +1989,9 @@ export function Wealth({ onExit, onViewAccountTransactions }: {
                 Cash &amp; funds available
               </div>
 
-              {renderFilterPills(tabs, activeFilter, setAssetsFilter, { marginTop: '1.75rem', flexible: true })}
+              {/* Scrollable: with gift cards the row can hold six pills, which no longer fit a phone
+                  and truncated every label to a few letters. It only scrolls when they don't fit. */}
+              {renderFilterPills(tabs, activeFilter, setAssetsFilter, { marginTop: '1.75rem', flexible: true, scrollable: true })}
             </>)}
 
             {/* 'Total' used to sit here and simply repeated the headline above. Replaced with the
@@ -2010,6 +2021,9 @@ export function Wealth({ onExit, onViewAccountTransactions }: {
 
             {liquidGroups.ewallet.length > 0 && (activeFilter === 'all' || activeFilter === 'ewallet') &&
               renderHoldingSection('ewallet', 'E-Wallets', liquidGroups.ewallet, single, renderLiquidRow)}
+
+            {liquidGroups.giftcard.length > 0 && (activeFilter === 'all' || activeFilter === 'giftcard') &&
+              renderHoldingSection('giftcard', 'Gift Cards', liquidGroups.giftcard, single, renderLiquidRow)}
 
             {liquidGroups.other.length > 0 && (activeFilter === 'all' || activeFilter === 'other') &&
               renderHoldingSection('other', 'Other Accounts', liquidGroups.other, single, renderLiquidRow)}

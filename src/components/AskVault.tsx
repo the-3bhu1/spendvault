@@ -10,6 +10,7 @@ import {
 import { parseContractNote, allocateCharges, type AllocationResult } from '../services/ContractNoteService';
 import { askVaultReportHref, errorMessage } from '../utils';
 import ContractNoteReview from './ContractNoteReview';
+import { fileToGeminiPart } from '../utils/imagePart';
 
 type PendingReview =
   | { status: 'loading'; fileLabel: string }
@@ -17,41 +18,6 @@ type PendingReview =
   | { status: 'error'; fileLabel: string; message: string; rawText?: string };
 
 const PENDING_REVIEW_KEY = 'askvault_pending_contract_note';
-
-// Downscales an image client-side before base64-encoding (canvas resize to ~2000px long edge,
-// JPEG ~85%) — guards payload size/latency for a full-res phone photo, not just a screenshot.
-// PDFs pass through as-is (Gemini handles them natively as inlineData).
-function fileToGeminiPart(file: File): Promise<{ base64: string; mimeType: string }> {
-  return new Promise((resolve, reject) => {
-    if (!file.type.startsWith('image/')) {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const dataUrl = reader.result as string;
-        resolve({ base64: dataUrl.split(',')[1] || '', mimeType: file.type || 'application/pdf' });
-      };
-      reader.onerror = reject;
-      reader.readAsDataURL(file);
-      return;
-    }
-    const img = new Image();
-    const url = URL.createObjectURL(file);
-    img.onload = () => {
-      const MAX_EDGE = 2000;
-      const scale = Math.min(1, MAX_EDGE / Math.max(img.width, img.height));
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.round(img.width * scale);
-      canvas.height = Math.round(img.height * scale);
-      const ctx = canvas.getContext('2d');
-      if (!ctx) { URL.revokeObjectURL(url); reject(new Error('canvas unavailable')); return; }
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
-      URL.revokeObjectURL(url);
-      resolve({ base64: dataUrl.split(',')[1] || '', mimeType: 'image/jpeg' });
-    };
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('image load failed')); };
-    img.src = url;
-  });
-}
 
 const SUGGESTIONS = [
   'How much did I spend this month?',
@@ -368,7 +334,7 @@ export default function AskVault({ isOpen: _isOpen, onClose, onOpenSettings, isD
             <span className="font-bold">Enable Ask Vault</span>
             <span className="text-xs text-muted">
               To answer your questions, Ask Vault sends a <b>summary of your accounts and transactions</b> and
-              the question itself to Google's Gemini API. Card numbers, CVVs and your PIN are never sent.
+              the question itself to Google's Gemini API. Card and account numbers, CVVs, MPINs and your PIN are never sent.
               This is off by default — turn it on to continue.
             </span>
             <button

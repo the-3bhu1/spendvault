@@ -223,7 +223,7 @@ export function CardFront({ account, style }: { account: Account; style?: React.
 }
 
 // Simple temporary notification
-const showToast = (message: string) => {
+export const showToast = (message: string) => {
   const toast = document.createElement('div');
   toast.textContent = message;
   toast.style.position = 'fixed';
@@ -241,7 +241,7 @@ const showToast = (message: string) => {
   setTimeout(() => toast.remove(), 2000);
 };
 
-const copyToClipboard = async (text: string) => {
+export const copyToClipboard = async (text: string) => {
   try {
     await navigator.clipboard.writeText(text);
     return true;

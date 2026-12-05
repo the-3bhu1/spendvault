@@ -21,6 +21,7 @@ import OnboardingScreen from './components/OnboardingScreen';
 import AccountStatement from './components/AccountStatement';
 import AppTour from './components/AppTour';
 import BillAlertBanner from './components/BillAlertBanner';
+import GiftCardExpiryBanner from './components/GiftCardExpiryBanner';
 import { UpdatePrompt } from './components/UpdatePrompt';
 import { useSoftKeyboardOpen } from './useSoftKeyboardOpen';
 import type { Account } from './types';
@@ -33,6 +34,8 @@ export type Tab = 'dashboard' | 'accounts' | 'transactions' | 'insights' | 'sett
 function App() {
   const { data, addToSmsQueue, isAuthenticated, setAuthenticated } = useFinance();
   const [activeTab, setActiveTab] = useState<Tab>('dashboard');
+  // An account to bring into view on the Accounts tab (the gift card alert opens its card); `n` makes a repeat ask a new one.
+  const [accountReveal, setAccountReveal] = useState<{ id: string; n: number } | null>(null);
   const softKeyboardOpen = useSoftKeyboardOpen();
   const [showSplash, setShowSplash] = useState(true);
   // The account AND the cycle to open it at: a Statements row names a specific closed month, and
@@ -365,7 +368,14 @@ function App() {
         </div>
       </nav>
 
-      {!activeTour && <BillAlertBanner onNavigateToBills={() => setActiveTab('bills')} />}
+      {/* Top alerts, stacked in one fixed column so the bills alert and the gift card alert never
+          cover each other. The column ignores taps; each card takes its own. */}
+      {!activeTour && (
+        <div style={{ position: 'fixed', top: 'var(--safe-area-inset-top)', left: 0, right: 0, zIndex: 8500, padding: '0.5rem 1rem', pointerEvents: 'none', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+          <BillAlertBanner onNavigateToBills={() => setActiveTab('bills')} />
+          <GiftCardExpiryBanner onOpenAccount={id => { setActiveTab('accounts'); setAccountReveal(prev => ({ id, n: (prev?.n ?? 0) + 1 })); }} />
+        </div>
+      )}
 
       {isHubOpen && (
         <div className="modal-overlay flex-center no-scroll" style={{ zIndex: 3000 }} onClick={() => setIsHubOpen(false)}>
@@ -454,7 +464,7 @@ function App() {
       <main className="container flex-col gap-8 main-content" style={{ marginTop: 0 }}>
         {/* Persistent Tabs (preserve scroll) */}
         <div className="fade-in" style={{ display: activeTab === 'accounts' ? 'block' : 'none' }}>
-          <Accounts onViewStatement={(acc) => setSelectedAccountForStatement({ account: acc })} />
+          <Accounts onViewStatement={(acc) => setSelectedAccountForStatement({ account: acc })} reveal={accountReveal} />
         </div>
         
         <div className="fade-in" style={{ display: activeTab === 'transactions' ? 'block' : 'none' }}>

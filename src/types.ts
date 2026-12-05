@@ -5,7 +5,7 @@
 // The union type is derived from the array so the two can never disagree again.
 export const BUILT_IN_ACCOUNT_TYPES = [
   'credit_card', 'bank_account', 'cash', 'debit_card', 'e_wallet',
-  'stocks', 'mutual_funds', 'rewards', 'commodity', 'epf', 'offset',
+  'stocks', 'mutual_funds', 'rewards', 'commodity', 'epf', 'offset', 'gift_card',
 ] as const;
 export type BuiltInAccountType = typeof BUILT_IN_ACCOUNT_TYPES[number];
 export type AccountType = BuiltInAccountType | (string & {});
@@ -19,6 +19,14 @@ export const OFFSET_TYPE_ALIASES: readonly string[] = [
 ];
 export const isOffsetTypeAlias = (type: string): boolean =>
   OFFSET_TYPE_ALIASES.includes(type.trim().toLowerCase());
+
+// Gift cards became a built-in type after users could already make one by hand as a custom type.
+// Every hand-typed spelling folds onto the native key, the same way offset does above.
+export const GIFT_CARD_TYPE_ALIASES: readonly string[] = [
+  'gift_card', 'gift card', 'gift cards', 'giftcard', 'giftcards', 'gift-card', 'gift-cards',
+];
+export const isGiftCardTypeAlias = (type: string): boolean =>
+  GIFT_CARD_TYPE_ALIASES.includes(type.trim().toLowerCase());
 
 export type RoundingRule = 'round' | 'floor' | 'ceil' | 'none';
 
@@ -89,6 +97,7 @@ export interface CardDetails {
   cardholderName?: string;
   cardNumber?: string;    // Full card number — in memory; storage holds it inside detailsEnc
   cvv?: string;           // 3 or 4 digit CVV — in memory only; storage holds cvvEnc (services/cardSecrets.ts)
+  pin?: string;           // gift_card only: the voucher PIN. Sealed into detailsEnc with the number; unlike the CVV it IS in backups
   cvvEnc?: string;        // the CVV encrypted with this device's key; never in a backup
   detailsEnc?: string;    // name, number and expiry encrypted with this device's key; never in a backup
   expiryMonth?: number;   // 1–12
@@ -102,6 +111,22 @@ export interface CardDetails {
    */
   issuer?: BrandKey;
   issuerName?: string;
+}
+
+/**
+ * A bank account's own details (bank_account only). Sealed on the device like a card's: the MPIN is
+ * the CVV of this pair (encrypted alone as `mpinEnc`, never in a backup), and everything else is
+ * sealed together as `detailsEnc` and kept in backups as plaintext, like a card number.
+ */
+export interface BankDetails {
+  holderName?: string;     // the name a transfer goes to; "Share details" sends it
+  accountNumber?: string;  // digits only. Its last digits also match bank SMS ("A/c XX1234") to this account
+  ifsc?: string;           // 11 characters, e.g. HDFC0001234
+  customerId?: string;     // net-banking customer ID / CRN
+  notes?: string;          // anything else the user wants kept with the account
+  mpin?: string;           // in memory only; storage holds mpinEnc (services/cardSecrets.ts)
+  mpinEnc?: string;        // the MPIN encrypted with this device's key; never in a backup
+  detailsEnc?: string;     // the other fields encrypted with this device's key; never in a backup
 }
 
 export type IssuerMark = { brand: BrandKey } | { name: string };
@@ -204,8 +229,15 @@ export interface Account {
   travelOpeningBalances?: Record<string, number>;
   isCashbackEnabled?: boolean;
 
-  // Optional saved card details (credit_card / debit_card only)
+  // Optional saved card details (credit_card / debit_card; gift_card uses cardNumber + pin)
   cardDetails?: CardDetails;
+
+  // Optional saved bank details (bank_account only)
+  bankDetails?: BankDetails;
+
+  // Specific to gift_card. The account name is the brand ("Croma"); the value is the opening balance.
+  giftCardExpiry?: string;      // 'YYYY-MM-DD', the last day the card can be spent
+  giftCardBalanceUrl?: string;  // the brand's own balance-check page, typed by the user
 
   // Specific to commodity (gold, silver)
   commodityMetal?: 'gold' | 'silver';

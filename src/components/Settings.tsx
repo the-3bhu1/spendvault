@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { format } from 'date-fns';
 import { useFinance } from '../FinanceContext';
-import { Trash2, Tags, Database, Briefcase, Moon, Download, Info, HelpCircle, Sun, AlertTriangle, Mail, User as UserIcon, Camera, Check, Fingerprint, ZoomIn, Move, X as CloseIcon, Eye, Upload, Clipboard, Plus, GripVertical, RotateCcw, Share2, ChevronDown, Sparkles, ShieldAlert, Hash, Bot, BotOff, Cuboid, Image as ImageIcon, MessageSquare, Pencil, ArrowUpDown } from 'lucide-react';
+import { Trash2, Tags, Database, Briefcase, Moon, Download, Info, HelpCircle, Sun, AlertTriangle, Mail, User as UserIcon, Camera, Check, Fingerprint, ZoomIn, Move, X as CloseIcon, Eye, Upload, Clipboard, Plus, GripVertical, RotateCcw, Share2, ChevronDown, Sparkles, ShieldAlert, Hash, Bot, BotOff, Cuboid, Image as ImageIcon, MessageSquare, Pencil, ArrowUpDown, Ticket } from 'lucide-react';
 import ProfileAvatar from './ProfileAvatar';
 import ConfirmDialog from './ConfirmDialog';
 import TransparentLogo from './TransparentLogo';
@@ -18,9 +18,10 @@ import { getGeminiUsageToday, testGeminiKey } from '../services/GeminiService';
 import { invalidateCommodityCache } from '../services/MarketDataService';
 import { minifyPayload, expandPayload } from '../services/backupCodec';
 import { stripCardSecrets } from '../services/cardSecrets';
+import { hasGiftCardGeminiConsent, setGiftCardGeminiConsent, clearGiftCardGeminiConsent } from '../services/GiftCardScanService';
 import { APP_VERSION, PRIVACY_POLICY_URL, SUPPORT_EMAIL } from '../utils';
 import { getUpdateSupport, requestUpdateCheck } from '../services/AppUpdateService';
-import { BUILT_IN_ACCOUNT_TYPES, isOffsetTypeAlias } from '../types';
+import { BUILT_IN_ACCOUNT_TYPES, isGiftCardTypeAlias, isOffsetTypeAlias } from '../types';
 
 const GridButton = ({ icon: Icon, label, onClick }: { icon: React.ElementType, label: string, onClick?: () => void }) => (
   <div className="card flex-col align-center justify-center" style={{ padding: '1.25rem 0.5rem', gap: '0.75rem', cursor: 'pointer', height: '100%' }} onClick={onClick}>
@@ -594,8 +595,8 @@ export default function Settings() {
     const existingTypes: string[] = [...BUILT_IN_ACCOUNT_TYPES, ...(data.customAccountTypes || [])];
     // isOffsetTypeAlias on top of the name check: 'offset' is native now, and the alternate spellings
     // ('Offset Ledger', ...) are folded into it on load. Accepting one here would create a custom type
-    // that the next app start silently swallows.
-    if (trimmed && !isOffsetTypeAlias(trimmed) && !existingTypes.some(type => type.toLowerCase() === trimmed.toLowerCase())) {
+    // that the next app start silently swallows. Gift card spellings ('Gift Card', ...) likewise.
+    if (trimmed && !isOffsetTypeAlias(trimmed) && !isGiftCardTypeAlias(trimmed) && !existingTypes.some(type => type.toLowerCase() === trimmed.toLowerCase())) {
       updateCustomAccountTypes([...(data.customAccountTypes || []), trimmed]);
       setNewAccountType('');
     }
@@ -796,6 +797,7 @@ export default function Settings() {
   const [geminiKeyInput, setGeminiKeyInput] = useState('');
   const [geminiVendorInput, setGeminiVendorInput] = useState('');
   const [geminiKeySaved, setGeminiKeySaved] = useState(false);
+  const [giftCardCheckOn, setGiftCardCheckOn] = useState(hasGiftCardGeminiConsent);
   const [geminiUsage, setGeminiUsage] = useState<{ count: number; cap: number }>({ count: 0, cap: 50 });
   const [geminiTestStatus, setGeminiTestStatus] = useState<'idle' | 'testing' | 'ok' | 'fail'>('idle');
 
@@ -898,6 +900,8 @@ export default function Settings() {
     if (data.user && (data.user.aiSmsFilter || data.user.aiAssistant)) {
       updateUser({ ...data.user, aiSmsFilter: false, aiAssistant: false });
     }
+    clearGiftCardGeminiConsent();
+    setGiftCardCheckOn(false);
     showAlert('Gemini key removed. AI features now fall back to manual entry (e.g. set a ₹/g per commodity account).', 'AI Features');
   };
 
@@ -919,7 +923,7 @@ export default function Settings() {
     version: BACKUP_VERSION,
     exportedAt: format(new Date(), "yyyy-MM-dd'T'HH:mm:ss.SSSxxx"),
     user: data.user,
-    // CVVs stay on this phone: encrypted under a key that can't leave it, and never in a backup.
+    // CVVs and bank MPINs stay on this phone: encrypted under a key that can't leave it, and never in a backup.
     accounts: stripCardSecrets(data.accounts),
     transactions: data.transactions,
     categories: data.categories || [],
@@ -2367,7 +2371,7 @@ export default function Settings() {
             <span className="text-xs text-muted">
               An in-app assistant that answers questions about your finances and how SpendVault works. When on, a
               summary of your accounts and transactions (plus the question) is sent to Gemini to answer. Card numbers,
-              CVVs and your PIN are never sent. Requires the key above.
+              CVVs, bank account numbers, MPINs and your PIN are never sent. Requires the key above.
             </span>
             <div className="flex justify-between row-with-action align-center">
               <span className="text-sm font-bold">{data.user?.aiAssistant ? 'Enabled' : 'Disabled'}</span>
@@ -2384,12 +2388,36 @@ export default function Settings() {
             </div>
           </div>
 
+          {/* Gift card scan check — opt-in, asked the first time a voucher is scanned with a key saved. */}
+          <div className="card flex-col gap-3" style={{ padding: '1rem' }}>
+            <SettingsCardHeader icon={Ticket} title="Gift Card Scan Check" level="h3" size={20} marginBottom="0.5rem" />
+            <span className="text-xs text-muted">
+              When you scan a gift card or e-voucher, the phone reads it first. When on, the photo is then sent to Gemini to
+              correct anything the phone misread. The photo includes the card number and PIN. It isn't kept by SpendVault.
+              Requires the key above.
+            </span>
+            <div className="flex justify-between row-with-action align-center">
+              <span className="text-sm font-bold">{giftCardCheckOn ? 'Enabled' : 'Disabled'}</span>
+              <button
+                className={`btn ${giftCardCheckOn ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => {
+                  if (!giftCardCheckOn && !geminiKeySaved) {
+                    showAlert('Add and save your Gemini key first to enable the gift card scan check.', 'AI Features');
+                    return;
+                  }
+                  setGiftCardGeminiConsent(!giftCardCheckOn);
+                  setGiftCardCheckOn(!giftCardCheckOn);
+                }}
+              >{giftCardCheckOn ? 'Turn Off' : 'Turn On'}</button>
+            </div>
+          </div>
+
           {/* AI SMS second filter — opt-in. Android only (SMS access is Android-only). */}
           {Capacitor.getPlatform() === 'android' && (
             <div className="card flex-col gap-3" style={{ padding: '1rem' }}>
               <SettingsCardHeader icon={Sparkles} title="Smarter SMS Filter" level="h3" size={20} marginBottom="0.5rem" />
               <span className="text-xs text-muted">
-                When on, bank SMS that pass the on-device keyword detection are sent to Gemini to confirm they're real transactions before logging — dropping EMI offers, promos, and reward-point "credits". The same check also reads the SMS to fill in the vendor, amount and type correctly, and picks which of your accounts it's about: for that, your account names and types are sent with it (never balances or card numbers). OTPs and personal SMS are excluded on-device and never sent. Requires the key above.
+                When on, bank SMS that pass the on-device keyword detection are sent to Gemini to confirm they're real transactions before logging — dropping EMI offers, promos, and reward-point "credits". The same check also reads the SMS to fill in the vendor, amount and type correctly, and picks which of your accounts it's about: for that, your account names and types are sent with it (never balances, card numbers or account numbers). OTPs and personal SMS are excluded on-device and never sent. Requires the key above.
               </span>
               <div className="flex justify-between row-with-action align-center">
                 <span className="text-sm font-bold">{smsFilterOn ? 'Enabled' : 'Disabled'}</span>

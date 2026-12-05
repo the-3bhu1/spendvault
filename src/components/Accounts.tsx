@@ -1,12 +1,18 @@
 import { Fragment, useState, useRef, useEffect, useMemo, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { format, parseISO } from 'date-fns';
 import { useFinance } from '../FinanceContext';
-import { Pencil, Trash2, Plus, FileText, CreditCard, Check, X, RefreshCw, ChevronDown, CalendarDays, Nfc, ScanLine } from 'lucide-react';
+import { Pencil, Trash2, Plus, FileText, CreditCard, Check, X, RefreshCw, ChevronDown, CalendarDays, Nfc, ScanLine, Ticket, Landmark } from 'lucide-react';
 import { fetchStockPrice, fetchMFNav, getCachedPrice, fetchPricesForSymbols, isCacheFresh, searchMFByName, searchStockByName, fetchCommodityPriceINR, getCachedCommodityPriceINR, isCommodityCacheFresh, getCommodityVendorFound } from '../services/MarketDataService';
 import type { MFSearchResult, StockSearchResult } from '../services/MarketDataService';
 import { getCommodityVendor } from '../services/GeminiConfig';
 import { CustomPicker } from './CustomPicker';
 import CustomDatePicker from './CustomDatePicker';
+import GiftCardFields from './GiftCardFields';
+import { GiftCardSheet, CheckBalanceLink } from './GiftCardSheet';
+import BankDetailsFields from './BankDetailsFields';
+import { BankDetailsSheet } from './BankDetailsSheet';
+import { bankDetailsErrors, cleanBankDetails, maskedAccountNumber } from '../services/bankDetails';
+import { giftCardDaysLeft, GIFT_CARD_WARN_DAYS } from '../services/GiftCardService';
 import { getAccountEmoji } from './transactionIcons';
 import { NumericInput } from './NumericInput';
 import ConfirmDialog from './ConfirmDialog';
@@ -149,15 +155,34 @@ function PriceNotLoaded({ label, failedText, fetchText, isFailed, isRefreshing, 
   );
 }
 
-export default function Accounts({ onViewStatement }: { onViewStatement: (acc: Account) => void }) {
+// The Account Name hint follows the type picked below it: "HDFC Millennia" is a credit card, and read
+// as the example for a gift card or a cash wallet it suggested the wrong thing to type.
+const ACCOUNT_NAME_PLACEHOLDER: Record<string, string> = {
+  bank_account: 'e.g. HDFC Savings',
+  credit_card: 'e.g. HDFC Millennia',
+  debit_card: 'e.g. SBI Debit Card',
+  cash: 'e.g. Wallet Cash',
+  e_wallet: 'e.g. Amazon Pay',
+  gift_card: 'e.g. Croma',
+  rewards: 'e.g. CRED Coins',
+  epf: 'e.g. EPF',
+  stocks: 'e.g. Reliance Industries',
+  mutual_funds: 'e.g. Parag Parikh Flexi Cap',
+  commodity: 'e.g. Digital Gold',
+  offset: 'e.g. Trip Offsets',
+};
+
+export default function Accounts({ onViewStatement, reveal }: { onViewStatement: (acc: Account) => void; reveal?: { id: string; n: number } | null }) {
   const { data, addAccount, updateAccount, archiveAccount, restoreAccount, addTransaction } = useFinance();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [viewingCard, setViewingCard] = useState<Account | null>(null);
+  const [viewingGiftCard, setViewingGiftCard] = useState<Account | null>(null);
+  const [viewingBankDetails, setViewingBankDetails] = useState<Account | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [linkConfirm, setLinkConfirm] = useState<{ cardName: string; bankName: string; moving: number; ownBalance: number } | null>(null);
   const [cardPromptBank, setCardPromptBank] = useState<Account | null>(null);
-  const [datePickerTarget, setDatePickerTarget] = useState<{ type: 'joining' | 'revision' | 'cardOpened'; index?: number } | null>(null);
+  const [datePickerTarget, setDatePickerTarget] = useState<{ type: 'joining' | 'revision' | 'cardOpened' | 'giftExpiry'; index?: number } | null>(null);
   // How the open card charges. Held beside newAccount rather than derived from it on every render:
   // picking 'Joining + annual' has to show the joining-fee box BEFORE anything is typed into it,
   // and a mode derived from the amounts would flip straight back while the box was still empty.
@@ -318,6 +343,7 @@ export default function Accounts({ onViewStatement }: { onViewStatement: (acc: A
     { id: 'debit_card', name: 'Debit Card', subtext: 'Linked to Bank Account' },
     { id: 'cash', name: 'Cash', subtext: 'Physical Wallet' },
     { id: 'e_wallet', name: 'E-Wallet', subtext: 'Digital Currency' },
+    { id: 'gift_card', name: 'Gift Card', subtext: 'Brand Vouchers' },
     { id: 'rewards', name: 'Rewards', subtext: 'Cashback & Points' },
     { id: 'epf', name: 'EPF', subtext: 'Employee Provident Fund Auto-Projection' },
     { id: 'stocks', name: 'Stocks', subtext: 'Market Investments' },
@@ -518,6 +544,14 @@ export default function Accounts({ onViewStatement }: { onViewStatement: (acc: A
     const t = setTimeout(() => el.classList.remove('account-card-reveal'), 2000);
     return () => clearTimeout(t);
   }, [revealTarget]);
+
+  // Asked from outside (the gift card alert): bring that account's tile into view.
+  useEffect(() => {
+    if (!reveal) return;
+    const target = data.accounts.find(a => a.id === reveal.id && !a.archived);
+    if (target) revealAccount(target);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reveal]);
 
   const toggleCollapse = (type: string) => {
     setCollapsedTypes(prev => {
@@ -818,7 +852,7 @@ export default function Accounts({ onViewStatement }: { onViewStatement: (acc: A
   // The third card question only matters to a spend-based fee waiver — the one figure on the card
   // screen measured over the card's whole year rather than over what was logged.
   // Accounts whose balance can genuinely be below zero: an overdrawn bank, a ledger that nets either way.
-  const balanceMayBeNegative = !['cash', 'e_wallet', 'rewards', 'epf', 'debit_card'].includes(newAccount.type || '');
+  const balanceMayBeNegative = !['cash', 'e_wallet', 'gift_card', 'rewards', 'epf', 'debit_card'].includes(newAccount.type || '');
   const showSpentThisYear = newAccount.type === 'credit_card' && feeMode !== 'ltf' && (newAccount.cardFees?.waiverSpend || 0) > 0;
 
   const validate = () => {
@@ -838,7 +872,7 @@ export default function Accounts({ onViewStatement }: { onViewStatement: (acc: A
       (parseFloat(input) || 0) < 0 && (!editId || input.trim() !== seed.trim());
     // Accounts that hold money you have, which cannot be below zero when you START tracking them. A
     // bank account can be overdrawn and a custom ledger may net either way, so those are left free.
-    const cannotBeNegative = ['cash', 'e_wallet', 'rewards', 'epf', 'debit_card'].includes(newAccount.type || '');
+    const cannotBeNegative = ['cash', 'e_wallet', 'gift_card', 'rewards', 'epf', 'debit_card'].includes(newAccount.type || '');
 
     if (newAccount.type !== 'mutual_funds' && newAccount.type !== 'stocks' && newAccount.type !== 'commodity' && newAccount.type !== 'credit_card' && !linkedBankOf(newAccount, data.accounts)) {
       if (!openingBalanceInput.trim()) newErrors.openingBalance = 'Opening Balance is required';
@@ -936,7 +970,9 @@ export default function Accounts({ onViewStatement }: { onViewStatement: (acc: A
     // here is required — each field is checked only once it has something in it,
     // for being filled in *wrong*. Expiry is the one exception: month and year
     // are a single value split across two boxes, so half of it means nothing.
-    const cd = newAccount.cardDetails;
+    // Bank cards only: a gift card's number is any length a brand chooses (or a letters-and-digits
+    // claim code), and it has no MM/YY expiry or CVV — its fields aren't held to card rules.
+    const cd = newAccount.type === 'gift_card' ? undefined : newAccount.cardDetails;
     if (cd) {
       const isAmex = cd.network === 'amex';
       const digits = (cd.cardNumber || '').replace(/\D/g, '');
@@ -961,6 +997,9 @@ export default function Accounts({ onViewStatement }: { onViewStatement: (acc: A
             : 'CVV must be 3 or 4 digits';
       }
     }
+
+    // Bank details, like card details, are optional field by field: each is checked only once filled.
+    if (newAccount.type === 'bank_account') Object.assign(newErrors, bankDetailsErrors(newAccount.bankDetails));
 
     setErrors(newErrors);
     return newErrors;
@@ -1224,12 +1263,20 @@ export default function Accounts({ onViewStatement }: { onViewStatement: (acc: A
       travelBalanceAdjustments: updatedTravelBalanceAdjustments,
       // An empty panel saves as no details at all: the panel's ✓ stays off until something is filled,
       // so Save Account is where a panel opened and left blank (or emptied in an edit) gets dropped.
-      cardDetails: ((newAccount.type === 'credit_card' || newAccount.type === 'debit_card') && newAccount.cardDetails && cardDetailsFilled)
+      // A gift card keeps only its number and PIN, even if the form was a bank card before the type changed.
+      cardDetails: newAccount.type === 'gift_card'
+        ? ((newAccount.cardDetails?.cardNumber || newAccount.cardDetails?.pin)
+          ? { cardNumber: newAccount.cardDetails.cardNumber || undefined, pin: newAccount.cardDetails.pin || undefined }
+          : undefined)
+        : ((newAccount.type === 'credit_card' || newAccount.type === 'debit_card') && newAccount.cardDetails && cardDetailsFilled)
         ? {
             ...newAccount.cardDetails,
             cardholderName: newAccount.cardDetails.cardholderName ? newAccount.cardDetails.cardholderName.trim() : undefined
           }
         : undefined,
+      giftCardExpiry: newAccount.type === 'gift_card' ? newAccount.giftCardExpiry : undefined,
+      bankDetails: newAccount.type === 'bank_account' ? cleanBankDetails(newAccount.bankDetails) : undefined,
+      giftCardBalanceUrl: newAccount.type === 'gift_card' ? (newAccount.giftCardBalanceUrl?.trim() || undefined) : undefined,
       statementRounding: newAccount.statementRounding || 'none',
       numberOfShares: (newAccount.type === 'stocks' || newAccount.type === 'mutual_funds' || newAccount.type === 'commodity') ? newAccount.numberOfShares : undefined,
       marketSymbol: (newAccount.type === 'stocks' || newAccount.type === 'mutual_funds' || newAccount.type === 'commodity') ? (newAccount.marketSymbol?.trim() || undefined) : undefined,
@@ -1269,6 +1316,12 @@ export default function Accounts({ onViewStatement }: { onViewStatement: (acc: A
     if (!editId && accountData.type === 'bank_account') setCardPromptBank(accountData);
   };
 
+  /** "+ Details" on a bank tile: the account's edit form, its Bank Details block already open. */
+  const openAddBankDetails = (bank: Account) => {
+    openEditModal(bank);
+    setNewAccount(a => ({ ...a, bankDetails: {} }));
+  };
+
   const openAddDebitCard = (bank: Account) =>
     openAddModal({ type: 'debit_card', name: `${bank.name} Debit`, linkedBankAccountId: bank.id });
 
@@ -1303,6 +1356,7 @@ export default function Accounts({ onViewStatement }: { onViewStatement: (acc: A
             credit_card: 'Credit Cards',
             debit_card: 'Debit Cards',
             e_wallet: 'E-Wallets',
+            gift_card: 'Gift Cards',
             epf: 'EPF (Provident Fund)',
             stocks: 'Stocks & Investments',
             mutual_funds: 'Mutual Funds',
@@ -1318,6 +1372,7 @@ export default function Accounts({ onViewStatement }: { onViewStatement: (acc: A
             'debit_card',
             'cash',
             'e_wallet',
+            'gift_card',
             'rewards',
             'epf',
             'stocks',
@@ -1765,6 +1820,76 @@ export default function Accounts({ onViewStatement }: { onViewStatement: (acc: A
                           </div>
                         )}
 
+                        {/* A gift card's footer: how long it's good for, and the two things done
+                            with one at a till — check what's left on it, and show the number and PIN. */}
+                        {acc.type === 'gift_card' && (() => {
+                          const days = giftCardDaysLeft(acc);
+                          const expired = days !== null && days < 0;
+                          const soon = days !== null && days >= 0 && days <= GIFT_CARD_WARN_DAYS;
+                          return (
+                            <div style={{ borderTop: '1px solid var(--border-color)', backgroundColor: 'var(--bg-hover)' }}>
+                              <div className="flex justify-between row-with-action align-center gap-3" style={{ padding: '0.65rem 1rem' }}>
+                                <span className="text-mono text-muted text-xs">{expired ? 'EXPIRED' : 'VALID TILL'}</span>
+                                <span className="text-xs" style={{ color: expired ? 'var(--danger)' : soon ? 'var(--warning, #f59e0b)' : 'var(--text-primary)', fontWeight: expired || soon ? 700 : 400 }}>
+                                  {acc.giftCardExpiry
+                                    ? `${format(parseISO(acc.giftCardExpiry), 'd MMM yyyy')}${soon ? (days === 0 ? ' · today' : ` · ${days} ${days === 1 ? 'day' : 'days'} left`) : ''}`
+                                    : 'No expiry date'}
+                                </span>
+                              </div>
+                              <div className="flex justify-between align-center gap-3" style={{ padding: '0.65rem 1rem', borderTop: '1px solid var(--border-color)' }}>
+                                <CheckBalanceLink account={acc} />
+                                {(acc.cardDetails?.cardNumber || acc.cardDetails?.pin) && (
+                                  <button
+                                    className="btn btn-secondary flex align-center gap-2"
+                                    style={{ fontSize: '0.7rem', padding: '0.4rem 0.8rem', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: 700, color: 'var(--accent)' }}
+                                    onClick={() => setViewingGiftCard(acc)}
+                                  >
+                                    <Ticket size={14} />
+                                    <span>Card</span>
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })()}
+
+                        {/* The saved account number, last four only, and the way into the rest. Every
+                            bank tile has this row, so tiles side by side in the carousel line up
+                            instead of the ones without details trailing an empty gap. */}
+                        {acc.type === 'bank_account' && (
+                          <div className="flex justify-between align-center gap-4" style={{ flexWrap: 'nowrap', padding: '0.65rem 1rem', borderTop: '1px solid var(--border-color)', backgroundColor: 'var(--bg-hover)' }}>
+                            <div className="flex-col gap-1" style={{ minWidth: 0, flex: '1 1 0%' }}>
+                              <span className="text-mono text-muted text-xs">ACCOUNT NO</span>
+                              {acc.bankDetails?.accountNumber ? (
+                                <span className="text-xs" style={{ fontFamily: "'Overpass Mono', monospace", color: 'var(--text-primary)' }}>
+                                  {maskedAccountNumber(acc.bankDetails.accountNumber)}
+                                </span>
+                              ) : (
+                                <span className="text-xs text-muted">Not added</span>
+                              )}
+                            </div>
+                            {acc.bankDetails ? (
+                              <button
+                                className="btn btn-secondary flex align-center gap-2"
+                                style={{ fontSize: '0.7rem', padding: '0.4rem 0.8rem', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: 700, color: 'var(--accent)', flexShrink: 0 }}
+                                onClick={() => setViewingBankDetails(acc)}
+                              >
+                                <Landmark size={14} />
+                                <span>Details</span>
+                              </button>
+                            ) : (
+                              <button
+                                className="btn btn-secondary flex align-center gap-2"
+                                style={{ fontSize: '0.7rem', padding: '0.4rem 0.8rem', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: 700, flexShrink: 0 }}
+                                onClick={() => openAddBankDetails(acc)}
+                              >
+                                <Plus size={14} />
+                                <span>Details</span>
+                              </button>
+                            )}
+                          </div>
+                        )}
+
                         {acc.type === 'bank_account' && (
                           <div className="flex justify-between align-center gap-4" style={{ flexWrap: 'nowrap', padding: '0.65rem 1rem', borderTop: '1px solid var(--border-color)', backgroundColor: 'var(--bg-hover)' }}>
                             <div className="flex-col gap-1" style={{ minWidth: 0, flex: '1 1 0%' }}>
@@ -2102,7 +2227,7 @@ export default function Accounts({ onViewStatement }: { onViewStatement: (acc: A
                     setNewAccount({ ...newAccount, name: e.target.value });
                     if (errors.name) setErrors(prev => ({ ...prev, name: '' }));
                   }}
-                  placeholder="e.g. HDFC Millenia"
+                  placeholder={ACCOUNT_NAME_PLACEHOLDER[newAccount.type || ''] || 'Name this account'}
                 />
                 {errors.name && <span className="text-xs text-danger" style={{ marginTop: '0.25rem' }}>{errors.name}</span>}
               </div>
@@ -2160,8 +2285,8 @@ export default function Accounts({ onViewStatement }: { onViewStatement: (acc: A
                   {/* Named in the unit it is actually typed in, for a wallet that has one — the
                       field means 500 Chips, not ₹500, and nothing else on the form would say so. */}
                   <label>
-                    {editId ? 'Current Balance' : 'Opening Balance'}
-                    {' '}({newAccount.type === 'rewards' && newAccount.rewardUnit?.trim() && (newAccount.pointsConversionRate || 0) > 0
+                    {editId ? 'Current Balance' : newAccount.type === 'gift_card' ? 'Card Value' : 'Opening Balance'}
+                    {' '}({newAccount.type === 'gift_card' ? '₹' : newAccount.type === 'rewards' && newAccount.rewardUnit?.trim() && (newAccount.pointsConversionRate || 0) > 0
                       ? newAccount.rewardUnit.trim()
                       : 'Current Month'})
                   </label>
@@ -2177,6 +2302,33 @@ export default function Accounts({ onViewStatement }: { onViewStatement: (acc: A
                   />
                   {errors.openingBalance && <span className="text-xs text-danger" style={{ marginTop: '0.25rem' }}>{errors.openingBalance}</span>}
                 </div>
+              )}
+
+              {newAccount.type === 'gift_card' && (
+                <GiftCardFields
+                  account={newAccount}
+                  setAccount={setNewAccount}
+                  // Only on add: when editing, the field is the CURRENT balance, and a voucher's face
+                  // value would wipe out what has been spent from it.
+                  onValueScanned={value => {
+                    if (editId) return;
+                    setOpeningBalanceInput(String(value));
+                    if (errors.openingBalance) setErrors(prev => ({ ...prev, openingBalance: '' }));
+                  }}
+                  onPickExpiry={() => setDatePickerTarget({ type: 'giftExpiry' })}
+                  appLocked={!!(data.user?.pinHash || data.user?.pin)}
+                />
+              )}
+
+              {newAccount.type === 'bank_account' && (
+                <BankDetailsFields
+                  account={newAccount}
+                  setAccount={setNewAccount}
+                  errors={errors}
+                  clearError={key => setErrors(prev => ({ ...prev, [key]: '' }))}
+                  profileName={data.user?.name}
+                  appLocked={!!(data.user?.pinHash || data.user?.pin)}
+                />
               )}
 
               {newAccount.type === 'credit_card' && (
@@ -3655,6 +3807,20 @@ export default function Accounts({ onViewStatement }: { onViewStatement: (acc: A
           onClose={() => setViewingCard(null)}
         />
       )}
+      {viewingBankDetails && (
+        <BankDetailsSheet
+          account={viewingBankDetails}
+          profileName={data.user?.name}
+          onClose={() => setViewingBankDetails(null)}
+        />
+      )}
+      {viewingGiftCard && (
+        <GiftCardSheet
+          account={viewingGiftCard}
+          balance={formatCurrency(calculateBalance(viewingGiftCard, data.transactions, currentMonth))}
+          onClose={() => setViewingGiftCard(null)}
+        />
+      )}
 
       {/* Custom Confirmation Dialog */}
       <ConfirmDialog
@@ -3712,6 +3878,7 @@ export default function Accounts({ onViewStatement }: { onViewStatement: (acc: A
           label={
             datePickerTarget.type === 'joining' ? 'Select Date of Joining'
               : datePickerTarget.type === 'cardOpened' ? 'Select Card Opening Date'
+              : datePickerTarget.type === 'giftExpiry' ? 'Gift Card Valid Till'
                 : 'Select Revision Effective Date'
           }
           value={
@@ -3719,6 +3886,8 @@ export default function Accounts({ onViewStatement }: { onViewStatement: (acc: A
               ? (newAccount.joiningDate || newAccount.baseBalanceDate || format(new Date(), 'yyyy-MM-dd'))
               : datePickerTarget.type === 'cardOpened'
                 ? (newAccount.cardOpenedOn || format(new Date(), 'yyyy-MM-dd'))
+              : datePickerTarget.type === 'giftExpiry'
+                ? (newAccount.giftCardExpiry || format(new Date(), 'yyyy-MM-dd'))
                 : (() => {
                   const rev = newAccount.salaryRevisions?.[datePickerTarget.index || 0];
                   if (!rev || !rev.effectiveDate) return format(new Date(), 'yyyy-MM-dd');
@@ -3730,6 +3899,8 @@ export default function Accounts({ onViewStatement }: { onViewStatement: (acc: A
               setNewAccount({ ...newAccount, joiningDate: selectedDate, baseBalanceDate: selectedDate });
             } else if (datePickerTarget.type === 'cardOpened') {
               setNewAccount({ ...newAccount, cardOpenedOn: selectedDate });
+            } else if (datePickerTarget.type === 'giftExpiry') {
+              setNewAccount({ ...newAccount, giftCardExpiry: selectedDate });
             } else if (datePickerTarget.type === 'revision' && datePickerTarget.index !== undefined) {
               const nextRevs = [...(newAccount.salaryRevisions || [])];
               if (nextRevs[datePickerTarget.index]) {

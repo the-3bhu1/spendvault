@@ -1116,7 +1116,8 @@ function AddDebtModal({ existingNames, accounts, onAdd, onClose }: {
   const { data } = useFinance();
   const descriptionPool = useMemo(() => debtDescriptionPool(data.debts || [], data.transactions), [data.debts, data.transactions]);
   const accountOptions = useMemo(
-    () => debtAccountOptions(accounts, data.transactions, ['stocks', 'mutual_funds', 'rewards', 'commodity', 'epf']),
+    // Gift cards too: a voucher's value can't be handed over as a loan.
+    () => debtAccountOptions(accounts, data.transactions, ['stocks', 'mutual_funds', 'rewards', 'commodity', 'epf', 'gift_card']),
     [accounts, data.transactions]);
 
   const handleCreateRecord = () => {
@@ -1402,8 +1403,9 @@ function DebtTransactionModal({ initialTx, type, personName, currentBalance, tra
 
   const accountOptions = useMemo(
     // Keeps EPF, unlike the sheet that OPENS a debt: a provident fund is not somewhere a loan is
-    // made from, but a repayment can genuinely land in one.
-    () => debtAccountOptions(accounts, data.transactions, ['stocks', 'mutual_funds', 'rewards', 'commodity']),
+    // made from, but a repayment can genuinely land in one. Gift cards stay out of both: a friend
+    // can't repay you onto a voucher's balance.
+    () => debtAccountOptions(accounts, data.transactions, ['stocks', 'mutual_funds', 'rewards', 'commodity', 'gift_card']),
     [accounts, data.transactions]);
 
   const pendingType: DebtTransaction['type'] = type === 'repayment'

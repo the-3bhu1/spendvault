@@ -6,6 +6,7 @@ export type CardScanErrorCode = 'PERMISSION_DENIED' | 'UNAVAILABLE';
 interface CardScanPlugin {
   isAvailable(): Promise<{ supported: boolean }>;
   scan(): Promise<ScannedCard>;
+  recognizeImage(o: { base64: string }): Promise<{ lines: string[] }>;
 }
 
 const CardScan = registerPlugin<CardScanPlugin>('CardScan');
@@ -33,5 +34,19 @@ export const scanCardWithCamera = async (): Promise<ScannedCard | null> => {
     throw Object.assign(new Error('Card scan failed'), {
       code: code === 'PERMISSION_DENIED' ? 'PERMISSION_DENIED' : 'UNAVAILABLE',
     });
+  }
+};
+
+/**
+ * Every line of text ML Kit reads on a photo, top to bottom (CardScanPlugin.recognizeImage).
+ * On-device only; null off Android (the browser during development) or if recognition fails, and
+ * the caller then goes straight to Gemini or to typing.
+ */
+export const recognizeVoucherText = async (base64: string): Promise<string[] | null> => {
+  if (Capacitor.getPlatform() !== 'android') return null;
+  try {
+    return (await CardScan.recognizeImage({ base64 })).lines;
+  } catch {
+    return null;
   }
 };

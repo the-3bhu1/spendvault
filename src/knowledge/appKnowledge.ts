@@ -89,6 +89,19 @@ Rupees (₹). The app is also packaged for Android/iOS via Capacitor.
 An account is any place money sits or is owed. Built-in types:
 - bank_account, cash, debit_card, e_wallet — normal balances (a credit adds, a debit subtracts). A
   debit_card linked to a bank account has no balance of its own; see "Linking a debit card" above.
+- gift_card — shown as "Gift Card" in the picker and grouped under "Gift Cards". A brand voucher
+  (Croma, Myntra, Amazon…): the account's name is the brand, and its starting "Card Value" is the
+  opening balance. It works like an e-wallet: log a spend with the gift card as the account and its
+  balance goes down; a refund onto it goes up. To spend part of a bill from a voucher and the rest
+  elsewhere, use the split ("Paid from") on the expense: gift cards are offered there like
+  e-wallets and bank accounts. It counts in Wealth → Assets, in its own "Gift Cards" section (and
+  filter pill). SpendVault CANNOT fetch a gift card's
+  live balance from the brand: no brand offers that to other apps. The card's "Check balance" button
+  copies its number and opens the brand's balance page (the link saved on the card, or a web search
+  for "<brand> gift card balance check" if none was saved). If the brand shows a different figure,
+  edit the card and type the real figure as its Current Balance; the difference is recorded as a
+  balance adjustment. Gift cards can't fund a loan or take a repayment in Debts, and aren't offered
+  for credit card payments, investments or cashback deposits.
 - credit_card — a debit (spend) INCREASES the outstanding balance; a credit (payment) reduces it.
   Credit cards have an optional credit limit field (displayed on the account card as "Card Limit").
   A credit card that earns points (Jupiter's Jewels) shows its points balance on that same line, at the
@@ -198,6 +211,38 @@ Actions (each account is a card on the Accounts tab):
   in the phone's Settings → Apps → SpendVault → Permissions. Text is read on the phone; no photo is
   kept and nothing is sent anywhere. Works on any Android phone with a camera, including cards that
   refuse NFC reads.
+- Gift card details: a gift card's add/edit form has a "Gift Card Details" block with the card
+  number (or voucher/claim code), PIN, "Valid till" date and an optional balance-check page link.
+  "Scan voucher" takes a photo, or picks a screenshot of an e-voucher email. The phone reads it
+  (Android only; in a browser it can't) and fills the number, PIN, value, expiry and, if the name
+  is empty, the brand. If a Gemini key is saved, the first scan asks once whether to also send the
+  photo to Gemini to correct misreads ("Use Gemini" / "Phone only"; change it later in Settings → AI
+  Features → Gift Card Scan Check). Fields Gemini changed are marked "corrected"; always check them
+  against the card. The photo is never kept. The scanned value only fills Card Value when adding a
+  card, never when editing (that field is then the current balance). The number and PIN are
+  stored encrypted on the phone. Unlike a CVV, they ARE included in backups, so a restored gift card
+  can still be spent. The card tile shows the expiry, turning amber in the last 7 days and red once
+  expired. Its "Card" button opens the number and PIN to show or copy at a till. A gift card with
+  money left whose last day is within 7 days gets its OWN alert at the top of the screen, separate
+  from the bills alert ("Croma expires in 5 days · ₹250 left to spend", or "2 gift cards expire
+  within 7 days"). Tapping it opens Accounts at that card; ✕ hides it until tomorrow. Gift cards
+  are not bills, so they never appear in Upcoming Bills or in the bills alert.
+- Bank details: a bank account's add/edit form has a "Bank Details (Optional)" block, closed until
+  its "+" is tapped (× then discards the draft; on an account with saved details it opens with them
+  showing, and its bin removes them when the account is saved). All fields are optional: ACCOUNT
+  NUMBER (9 to 18 digits), IFSC (11 characters, 5th is 0, like HDFC0001234), CUSTOMER ID (the net
+  banking login ID), MPIN (4 or 6 digits, masked, 👁️ to show), ACCOUNT HOLDER NAME (blank uses your
+  profile name) and OTHER DETAILS (free text: branch, UPI ID, nominee, anything else). A filled field
+  must be valid to save. Everything is stored encrypted on the phone. The MPIN is kept like a card's
+  CVV: on this phone only and NEVER in a backup, so after restoring a backup it has to be typed again;
+  every other bank detail IS in backups. Every bank account's tile has an ACCOUNT NO row: with no
+  details it reads "Not added" with a "+ Details" button that opens the account's edit form with the
+  Bank Details block already open. Once an account number is saved, it shows "•••• 6789" with
+  a "Details" button: it opens every saved detail, each with
+  a copy button, the MPIN behind 👁️, and "Share details", which copies and shares ONLY the name,
+  account number and IFSC (what someone needs to send you money); the customer ID, MPIN and other
+  details are never shared. The saved account number also matches bank SMS to the account (see SMS
+  auto-log). Ask Vault and the Gemini features never see account numbers, customer IDs or MPINs.
 - No card field is required and a partial card is fine (e.g. number and name but no CVV), but a field
   that IS filled must be valid: a 16-digit number (15 for Amex), a 3-digit CVV (4 for Amex), and an
   expiry with BOTH month and year, month 01–12. Saving is blocked until a filled field is valid.
@@ -1036,7 +1081,10 @@ form: the vendor as the bank wrote it (e.g. "MURALI", not "at MURALI."), the tra
 the available limit or balance), debit or credit, and which of your accounts it's about, so a
 "Swiggy x HDFC" card spend is not put on the "HDFC" bank account. It only ever uses an amount and a
 vendor that actually appear in the SMS and an account you have; anything else keeps what the
-on-device parser read. A card-number match still wins over its account pick. For this, your account
+on-device parser read. A number match still wins over its account pick: when an SMS gives the last
+digits of a card or account ("A/c XX6789", "card ending 5678"), the account whose saved card number
+or saved bank account number (Bank Details) ends in those digits is picked; if two do, the bank
+named in the SMS decides. Save a bank account's number in its Bank Details for its SMS to land on it. For this, your account
 names and types go with the SMS (never balances or card numbers). With the filter off, the
 on-device parser fills the form on its own. New SMS appear as a preview queue to confirm before adding, and they
 arrive whether the app is open or closed — with the app on screen the pending card appears live.
@@ -1124,7 +1172,8 @@ can tap "Restore from backup" on the first step to import an existing backup fil
   account, and Asset Logos only once you own a stock or mutual-fund account.
 - The Gemini key is written to the device keystore, so saving it fails on a phone with no screen
   lock — set a device PIN/biometric and try again.
-- The optional Gemini API key powers commodity prices, brand logos, the SMS filter, and this assistant.
+- The optional Gemini API key powers commodity prices, brand logos, the SMS filter, the gift card scan
+  check, and this assistant.
   It's stored in the device keystore (never bundled); removing it disables all those AI features.
   In Settings → AI Features you can Test a saved key, and a meter shows today's AI-fetch count against
   the daily cap (50).

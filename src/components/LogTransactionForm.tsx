@@ -1734,8 +1734,12 @@ export const LogTransactionForm: React.FC<LogTransactionFormProps> = ({
 
      A rupee source cannot also be the account paying the rest — the same money twice. The account
      on the primary side (and the bank behind a linked debit card) is dropped from the list; a points
-     card is not, because redeeming its own points against its own charge is a real thing. */
-  const isRupeeSplitSource = (a: Account | undefined) => a?.type === 'bank_account' || a?.type === 'e_wallet';
+     card is not, because redeeming its own points against its own charge is a real thing.
+
+     GIFT CARDS are rupee sources too: "₹300 off the Croma voucher, the rest on the card" is the
+     usual way a voucher gets spent, since its balance rarely matches the bill. */
+  const isRupeeSplitSource = (a: Account | undefined) =>
+    a?.type === 'bank_account' || a?.type === 'e_wallet' || a?.type === 'gift_card';
   const primaryMoneyIds = new Set(
     // paymentSourceAccountId is the funding bank only on a CC Payment seen from the card's side;
     // anywhere else it can be left over from a category the user switched away from.

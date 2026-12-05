@@ -4,7 +4,10 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
+import android.util.Base64
 import androidx.activity.result.ActivityResult
+import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
 import com.getcapacitor.PermissionState
 import com.getcapacitor.Plugin
@@ -14,6 +17,10 @@ import com.getcapacitor.annotation.ActivityCallback
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.getcapacitor.annotation.Permission
 import com.getcapacitor.annotation.PermissionCallback
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import kotlin.math.abs
 
 @CapacitorPlugin(
     name = "CardScan",
@@ -62,5 +69,52 @@ class CardScanPlugin : Plugin() {
         }
         data.getStringExtra(CardScanActivity.EXTRA_NETWORK)?.let { ret.put("network", it) }
         call.resolve(ret)
+    }
+
+    /**
+     * Reads every line of text on a still photo (a gift card or e-voucher), for the TS parser in
+     * giftCardParse.ts to make sense of. Unlike scan() there is no card-shaped frame and no parsing
+     * here: a voucher puts its number, PIN, value and expiry anywhere on the page.
+     *
+     * Lines are returned as visual ROWS, top to bottom, each row's pieces joined left to right. A
+     * voucher email is often a two-column table, and ML Kit splits "Card Number" and its value into
+     * separate blocks; rejoining them by row puts each label back beside its value.
+     */
+    @PluginMethod
+    fun recognizeImage(call: PluginCall) {
+        val b64 = call.getString("base64")
+        if (b64.isNullOrEmpty()) { call.reject("No image", "UNAVAILABLE"); return }
+        val bitmap = try {
+            val bytes = Base64.decode(b64, Base64.DEFAULT)
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        } catch (e: IllegalArgumentException) { null }
+        if (bitmap == null) { call.reject("Unreadable image", "UNAVAILABLE"); return }
+
+        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        recognizer.process(InputImage.fromBitmap(bitmap, 0))
+            .addOnSuccessListener { text ->
+                data class Piece(val text: String, val left: Int, val centerY: Float, val height: Int)
+                val pieces = text.textBlocks.flatMap { block ->
+                    block.lines.mapNotNull { line ->
+                        val box = line.boundingBox ?: return@mapNotNull null
+                        Piece(line.text, box.left, box.exactCenterY(), box.height())
+                    }
+                }.sortedBy { it.centerY }
+
+                val rows = mutableListOf<MutableList<Piece>>()
+                for (p in pieces) {
+                    val row = rows.lastOrNull()
+                    val rowCenter = row?.map { it.centerY }?.average()?.toFloat()
+                    if (row != null && rowCenter != null && abs(p.centerY - rowCenter) < p.height * 0.5f) row.add(p)
+                    else rows.add(mutableListOf(p))
+                }
+                val lines = JSArray()
+                rows.forEach { row -> lines.put(row.sortedBy { it.left }.joinToString(" ") { it.text }) }
+                val ret = JSObject()
+                ret.put("lines", lines)
+                call.resolve(ret)
+            }
+            .addOnFailureListener { call.reject("Text recognition failed", "UNAVAILABLE") }
+            .addOnCompleteListener { recognizer.close() }
     }
 }

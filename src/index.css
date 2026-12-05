@@ -798,6 +798,11 @@ h3 {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  /* A <button> gets line-height: normal from the browser, but an <a class="btn"> (Check balance, the
+     Settings links) inherited the page's 1.5. Its taller line box set its text ~0.7px higher than the
+     icon beside it and made it 2px taller than a real button in the same row. Stated here so every
+     .btn, whatever its element, lays its text out the same way. */
+  line-height: normal;
   padding: 0.75rem 1.5rem;
   border-radius: 4px;
   font-family: var(--font-mono);
@@ -820,6 +825,17 @@ h3 {
     transform: translate(-1px, -1px);
     box-shadow: 5px 5px 0 #000;
   }
+}
+
+/* ICON + TEXT BUTTONS: CENTRE THE WORDS ON THE ICON. Buttons set their text in Overpass Mono, whose
+   capitals sit 0.0875em above the middle of the line box: (descent − ascent + cap height) / 2 with its
+   metrics of 0.357, 0.893 and 0.711em, whatever the line-height. The icon beside them is centred on
+   that middle, so the words read as top-aligned to it. Lowering the text by exactly that offset lines
+   the capitals' centre up with the icon's, without touching the button's height. Matches only a
+   button that has an icon; a text-only button has nothing to line up with. */
+.btn:has(> svg) > span {
+  position: relative;
+  top: 0.0875em;
 }
 
 .btn:active {

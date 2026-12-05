@@ -9,6 +9,7 @@
 // Cost is bounded regardless of dataset size: the summary is fixed-shape and the slice is capped.
 
 import type { FinanceData, Transaction } from '../types';
+import { giftCardDaysLeft } from './GiftCardService';
 import {
   calculateBalance,
   formatCurrency,
@@ -219,6 +220,16 @@ function buildSummary(data: FinanceData): string {
     if (a.isNcmcEnabled) {
       const travelBal = calculateBalance(a, data.transactions, currentMonth, true, false, data.cashbackStatements);
       line += ` (+ NCMC travel balance: ${formatCurrency(travelBal)})`;
+    }
+    // A gift card's expiry is the one thing about it worth asking ("which vouchers should I use
+    // first?"). Its number and PIN are never included — see the guarantee at the bottom of this file.
+    if (a.type === 'gift_card') {
+      const days = giftCardDaysLeft(a);
+      if (a.giftCardExpiry && days !== null) {
+        line += days < 0 ? ` (expired ${a.giftCardExpiry})` : ` (valid till ${a.giftCardExpiry}, ${days} ${days === 1 ? 'day' : 'days'} left)`;
+      } else {
+        line += ' (no expiry date saved)';
+      }
     }
     out.push(line);
   });

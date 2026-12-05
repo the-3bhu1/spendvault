@@ -1,10 +1,11 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import type { Account, CashbackStatement, FinanceData, Transaction, User, SplitEvent, RecurringBill, Debt, DebtTransaction, InstantCashbackLeg } from './types';
-import { BUILT_IN_ACCOUNT_TYPES, isOffsetTypeAlias } from './types';
+import { BUILT_IN_ACCOUNT_TYPES, isGiftCardTypeAlias, isOffsetTypeAlias } from './types';
 import { readSmsWithGemini } from './services/GeminiService';
 import { applySmsReading, buildAccountRoster } from './services/smsAiFill';
+import { accountEndsWith } from './services/smsAccountMatch';
 import { clearChatHistory } from './services/ChatHistoryService';
-import { decryptSecret, encryptSecret, openAccounts, sealAccounts } from './services/cardSecrets';
+import { ciphertextsOf, decryptSecret, encryptSecret, openAccounts, sealAccounts } from './services/cardSecrets';
 import {
   INVESTMENT_CATEGORY, isInvestmentCategory, inferInvestmentKind, getInvestmentKind,
   getRewardSplits, isRewardSourceOf, redistributeRewardSplits, rewardLegIdsOf,
@@ -366,7 +367,7 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
         const targetAccount = data.accounts.find(a => a.id === targetAccountId);
         if (!targetAccount) return false;
         
-        if (sms.sourceIdentifier && targetAccount.cardDetails?.cardNumber?.endsWith(sms.sourceIdentifier)) return true;
+        if (accountEndsWith(targetAccount, sms.sourceIdentifier)) return true;
         
         const normalizedSourceName = sms.source.toLowerCase().replace(/\s+bank$/i, '').trim();
         const normalizedAccountName = targetAccount.name.toLowerCase().replace(/\s+bank$/i, '').trim();
@@ -419,6 +420,10 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
           // account changes; its transactions already reference it by id.
           if (isOffsetTypeAlias(acc.type)) {
             return { ...acc, type: 'offset' };
+          }
+          // Migration: same for a gift-card type made by hand before gift cards were built in.
+          if (isGiftCardTypeAlias(acc.type)) {
+            return { ...acc, type: 'gift_card' };
           }
           /* Migration: a rewards wallet that names a unit AND a rate is counted in that unit, so the
              balance figures entered against it were the user's own unit — they typed 500 under a
@@ -494,7 +499,7 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
         // pre-native spellings ('Offset Ledger', ...) are retired along with the exact 'offset' key —
         // otherwise the accounts migrate to the built-in type but the custom entry outlives them.
         parsed.customAccountTypes = parsed.customAccountTypes.filter(
-          (t: string) => !nativeTypes.includes(t) && t !== 'sips' && !isOffsetTypeAlias(t)
+          (t: string) => !nativeTypes.includes(t) && t !== 'sips' && !isOffsetTypeAlias(t) && !isGiftCardTypeAlias(t)
         );
 
         // Recovery: Re-add any custom account types found in the accounts list that are missing
@@ -1137,7 +1142,7 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
   }, [data]);
 
   useEffect(() => {
-    const encs = [...new Set(data.accounts.flatMap(a => [a.cardDetails?.cvvEnc, a.cardDetails?.detailsEnc]).filter((e): e is string => !!e))];
+    const encs = ciphertextsOf(data.accounts);
     if (encs.length === 0) return;
     Promise.all(encs.map(async enc => [enc, await decryptSecret(enc)] as const)).then(pairs => {
       for (const [enc, plain] of pairs) if (plain) sealedCvvs.current.set(plain, enc);
