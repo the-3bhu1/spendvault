@@ -2132,20 +2132,38 @@ tr:hover td {
 }
 
 /* UpdatePrompt: the release notes from GitHub, and the download bar. */
+/* The update offer carries release notes, which read cramped at the 320px every other confirm
+   dialog uses: it takes the phone's width less 1rem a side, up to 400px. */
+.confirm-dialog-overlay.update-overlay {
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+.confirm-dialog.update-dialog {
+  max-width: 400px;
+}
+
+/* The update's notes: a plain bullet list in the dialog itself, not a box inside it. The list alone
+   scrolls, and its last line fades into the edge while there's more below. */
+.confirm-dialog.update-dialog .confirm-dialog-body { overflow: hidden; padding-bottom: 0.75rem; }
 .update-notes {
-  margin-top: 0.9rem;
-  max-height: 11rem;
+  margin: 0.75rem 0 0;
+  padding: 0 0.25rem 0.75rem 1.15rem;
+  list-style: disc;
+  min-height: 0;
+  max-height: min(14rem, 35vh);
   overflow-y: auto;
   text-align: left;
-  white-space: pre-line;
-  font-size: 0.82rem;
+  font-size: 0.85rem;
   line-height: 1.5;
   color: var(--text-secondary);
-  background: var(--bg-hover);
-  border: 1px solid var(--border-color);
-  border-radius: 4px;
-  padding: 0.7rem 0.8rem;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 1.5rem), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 1.5rem), transparent);
 }
+.update-notes li { margin-bottom: 0.45rem; padding-left: 0.15rem; }
+.update-notes li:last-child { margin-bottom: 0; }
+.update-notes li::marker { color: var(--accent); }
+.update-notes li.heading, .update-notes li.text { list-style: none; margin-left: -1.15rem; }
+.update-notes li.heading { color: var(--text-primary); font-weight: 700; margin-top: 0.4rem; }
 .update-progress {
   height: 6px;
   margin: 0.4rem 0 0.8rem;

@@ -117,3 +117,18 @@ export const downloadAndInstall = async (update: AvailableUpdate, onProgress: (f
     await handle.remove();
   }
 };
+
+/** A release's notes as GitHub has them (markdown-ish) → what the dialog lists: "- "/"* " lines are
+ *  bullets, "#" lines small headings, anything else a plain line. Bold markers and code ticks go. */
+export type NoteLine = { kind: 'bullet' | 'heading' | 'text'; text: string };
+export const parseReleaseNotes = (notes: string): NoteLine[] =>
+  notes.split(/\r?\n/).flatMap((raw): NoteLine[] => {
+    const line = raw.trim();
+    if (!line) return [];
+    const clean = (s: string) => s.replace(/\*\*|__|`/g, '').trim();
+    const bullet = line.match(/^[-*•](?:\s+(.*))?$/);
+    if (bullet) return [{ kind: 'bullet', text: clean(bullet[1] ?? '') }];
+    const heading = line.match(/^#+\s*(.*)$/);
+    if (heading) return [{ kind: 'heading', text: clean(heading[1]) }];
+    return [{ kind: 'text', text: clean(line) }];
+  }).filter(b => b.text);

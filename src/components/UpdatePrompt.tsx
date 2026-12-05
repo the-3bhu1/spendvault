@@ -3,7 +3,7 @@ import { App as CapApp } from '@capacitor/app';
 import { APP_VERSION } from '../utils';
 import {
   dailyUpdateCheck, downloadAndInstall, fetchAvailableUpdate, getUpdateSupport, openInstallSettings,
-  MANUAL_CHECK_EVENT, type AvailableUpdate,
+  MANUAL_CHECK_EVENT, parseReleaseNotes, type AvailableUpdate,
 } from '../services/AppUpdateService';
 
 // Offers a newer SpendVault from GitHub Releases (see AppUpdateService.ts). Mounted once in App:
@@ -21,7 +21,6 @@ type State =
   | { kind: 'upToDate' };
 
 const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-const NOTES_LIMIT = 700;
 
 export const UpdatePrompt: React.FC = () => {
   const [state, setState] = useState<State>({ kind: 'idle' });
@@ -89,14 +88,19 @@ export const UpdatePrompt: React.FC = () => {
       break;
     case 'offer': {
       const { update } = state;
-      const notes = update.notes.length > NOTES_LIMIT ? `${update.notes.slice(0, NOTES_LIMIT).trimEnd()}…` : update.notes;
+      const notes = parseReleaseNotes(update.notes);
       title = 'Update available';
       body = (
         <>
           <p className="confirm-dialog-message">
             SpendVault {update.version} is ready ({mb(update.sizeBytes)}). You have {APP_VERSION}. Your data stays as it is.
           </p>
-          {notes && <div className="update-notes">{notes}</div>}
+          {notes.length > 0 && (
+            // Only this list scrolls: the title, the version line and the buttons stay put.
+            <ul className="update-notes" aria-label="What's new">
+              {notes.map((n, i) => <li key={i} className={n.kind}>{n.text}</li>)}
+            </ul>
+          )}
         </>
       );
       actions = [
@@ -152,8 +156,8 @@ export const UpdatePrompt: React.FC = () => {
   }
 
   return (
-    <div className="confirm-dialog-overlay">
-      <div className="confirm-dialog" role="dialog" aria-modal="true" aria-label={title}>
+    <div className="confirm-dialog-overlay update-overlay">
+      <div className="confirm-dialog update-dialog" role="dialog" aria-modal="true" aria-label={title}>
         <div className="confirm-dialog-body">
           <h3 className="confirm-dialog-title">{title}</h3>
           {body}

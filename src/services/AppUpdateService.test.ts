@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compareVersions } from './AppUpdateService';
+import { compareVersions, parseReleaseNotes } from './AppUpdateService';
 
 describe('compareVersions', () => {
   it('orders by major, then minor, then patch, numerically', () => {
@@ -15,5 +15,17 @@ describe('compareVersions', () => {
   it('counts a missing part as 0 and ignores a suffix', () => {
     expect(compareVersions('v2.1', 'v2.1.0')).toBe(0);
     expect(compareVersions('v2.1.1-beta', 'v2.1.0')).toBe(1);
+  });
+});
+
+describe('parseReleaseNotes', () => {
+  it('lists bullets, headings and plain lines, dropping blanks and markdown marks', () => {
+    expect(parseReleaseNotes("## What's new\r\n\n- **Gift cards** as accounts\n* `MPIN` stays on the phone\nThanks for testing")).toEqual([
+      { kind: 'heading', text: "What's new" },
+      { kind: 'bullet', text: 'Gift cards as accounts' },
+      { kind: 'bullet', text: 'MPIN stays on the phone' },
+      { kind: 'text', text: 'Thanks for testing' },
+    ]);
+    expect(parseReleaseNotes('  \n-  \n')).toEqual([]);
   });
 });
