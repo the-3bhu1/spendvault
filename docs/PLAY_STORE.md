@@ -5,7 +5,7 @@ Play's rules change, so check each form's current wording as you fill it in.
 
 **Privacy policy URL:** `https://the-3bhu1.github.io/spendvault/privacy-policy.html`
 (`docs/privacy-policy.html`, served by GitHub Pages: repo Settings → Pages → Deploy from a branch →
-`build-ver-2.1`, folder `/docs`). The app links the same URL from Settings → About (`PRIVACY_POLICY_URL`
+`main`, folder `/docs`). The app links the same URL from Settings → About (`PRIVACY_POLICY_URL`
 in `src/utils.ts`). If you change what the app does with data, update the policy, the in-app SMS
 disclosure (`Settings.tsx`, "Auto-Log SMS") and the Data safety answers below together.
 

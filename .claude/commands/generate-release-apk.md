@@ -1,5 +1,5 @@
 ---
-description: Generate a signed release APK — audit export/backup logic for drift, refresh the Ask Vault knowledge doc with new features, bump the version (minor for features, patch for fixes), push+merge to build-ver-2.2, build the APK, and publish it as a GitHub Release so installed apps offer the update.
+description: Generate a signed release APK — audit export/backup logic for drift, refresh the Ask Vault knowledge doc with new features, bump the version (minor for features, patch for fixes), push+merge to main, build the APK, and publish it as a GitHub Release so installed apps offer the update.
 ---
 
 You are generating a release APK for SpendVault (a Capacitor Android app). Follow these steps
@@ -65,7 +65,7 @@ Check whether recent user-facing UI changes, feature renames, tab additions, or 
 - Fix any stale tour text, target selectors, or broken tour steps, and verify with `npx tsc -b`
   (`tsc --noEmit` is a no-op here: the root tsconfig has `files: []`).
 
-## 4. Bump the version, then push and merge to `build-ver-2.2`
+## 4. Bump the version, then push and merge to `main`
 
 Every release bumps `APP_VERSION` in `src/utils.ts` (`'vMAJOR.MINOR.PATCH'`). The in-app updater
 (`src/services/AppUpdateService.ts`) only offers a GitHub Release whose tag is newer than the
@@ -92,13 +92,16 @@ release without a bump never reaches anyone. `versionCode`/`versionName` are der
 - Say which bump was chosen and why in your report, e.g. "v2.2.0 → v2.3.0: minor (2 feat commits)".
 - Commit the bump with the release changes.
 
-Unless told otherwise for this run, `build-ver-2.2` is always the target branch for a release
-(it took over from `build-ver-2.1` with v2.2.0):
+Unless told otherwise for this run, `main` is always the target branch for a release. It is the
+one permanent branch and the GitHub default, and it is never renamed as the version goes up:
+versions are the tags `gh release create` makes (step 6), not branches. (Until 2026-12-05 releases
+went to version-named branches, `build-ver-2.1` then `build-ver-2.2`; those are frozen history.)
+Work happens on short-lived `feat/…` / `fix/…` branches cut from `main` and merged back.
 
-- If there's pending work on another branch, merge it into `build-ver-2.2`.
+- If there's pending work on another branch, merge it into `main`.
 - Commit any uncommitted changes needed for the release (ask first if it's unclear whether
   something should be included).
-- Push `build-ver-2.2` to `origin`.
+- Push `main` to `origin`.
 - Pushing affects the shared remote — confirm with the user before pushing unless they've
   already told you to push as part of this request.
 - The repo's pre-commit guard (`.githooks/pre-commit`) blocks keystores, passwords and
@@ -139,7 +142,7 @@ once a day and offer any newer tag that carries an `.apk` asset. Publishing is p
 
 ```
 gh release create <APP_VERSION> release/SpendVault-<APP_VERSION>-<commit>.apk \
-  --repo the-3bhu1/spendvault --target build-ver-2.2 \
+  --repo the-3bhu1/spendvault --target main \
   --title "SpendVault <APP_VERSION>" --notes-file <notes.md>
 ```
 
