@@ -833,7 +833,8 @@ h3 {
    that middle, so the words read as top-aligned to it. Lowering the text by exactly that offset lines
    the capitals' centre up with the icon's, without touching the button's height. Matches only a
    button that has an icon; a text-only button has nothing to line up with. */
-.btn:has(> svg) > span {
+.btn:has(> svg) > span,
+.flex.align-center:not(.input-field):has(> svg) > span.text-mono {
   position: relative;
   top: 0.0875em;
 }
@@ -1724,11 +1725,11 @@ tr:hover td {
     gap: 0.2rem;
   }
 
-  .flex.gap-2 button {
+  .flex.gap-2 button:not(.btn):not(.input-field) {
     padding: 2px;
   }
 
-  .flex.gap-2 svg {
+  .flex.gap-2 svg:not(.input-field svg) {
     width: 14px;
     height: 14px;
   }

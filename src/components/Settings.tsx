@@ -1745,11 +1745,11 @@ export default function Settings() {
                     a share — instead of repeating the one that already happened. */}
                 {exportStatus.mode === 'saved' ? (
                   <button className="btn btn-secondary flex align-center justify-center" style={{ padding: '0.9rem' }} onClick={() => exportBackup(true)}>
-                    <Share2 size={18} style={backupActionIconStyle} /> Share File
+                    <Share2 size={18} style={backupActionIconStyle} /> <span>Share File</span>
                   </button>
                 ) : (
                   <button className="btn btn-secondary flex align-center justify-center" style={{ padding: '0.9rem' }} onClick={() => exportBackup(false)}>
-                    <Download size={18} style={backupActionIconStyle} /> Save to Device
+                    <Download size={18} style={backupActionIconStyle} /> <span>Save to Device</span>
                   </button>
                 )}
                 <button className="btn btn-secondary flex align-center justify-center gap-2" style={{ padding: '0.9rem' }} onClick={() => setExportStatus(null)}>
@@ -1759,10 +1759,10 @@ export default function Settings() {
             ) : (
               <div className="flex-col gap-3">
                 <button className="btn btn-primary w-100 flex align-center justify-center" style={{ padding: '0.9rem 1.5rem', minHeight: '48px' }} onClick={() => exportBackup(false)}>
-                  <Download size={18} style={backupActionIconStyle} /> Save to Documents
+                  <Download size={18} style={backupActionIconStyle} /> <span>Save to Documents</span>
                 </button>
                 <button className="btn btn-secondary w-100 flex align-center justify-center" style={{ padding: '0.9rem 1.5rem', minHeight: '48px' }} onClick={() => exportBackup(true)}>
-                  <Share2 size={18} style={backupActionIconStyle} /> Share Directly
+                  <Share2 size={18} style={backupActionIconStyle} /> <span>Share Directly</span>
                 </button>
               </div>
             )}
@@ -1790,7 +1790,7 @@ export default function Settings() {
               <div className="flex-col gap-2">
                 <p className="text-xs text-muted">Legacy option: copies a Base64 backup code to clipboard. Use only if file export is unavailable.</p>
                 <button className="btn btn-secondary w-100 flex align-center justify-center" style={{ padding: '0.9rem 1.5rem', minHeight: '48px' }} onClick={handleCopyBackup}>
-                  <Clipboard size={18} style={backupActionIconStyle} /> Copy to Clipboard
+                  <Clipboard size={18} style={backupActionIconStyle} /> <span>Copy to Clipboard</span>
                 </button>
               </div>
             )}
@@ -1845,7 +1845,7 @@ export default function Settings() {
                   </div>
                 </div>
                 <button className="btn btn-primary w-100 flex align-center justify-center" style={{ padding: '0.9rem 1.5rem', minHeight: '48px', background: 'var(--success)' }} onClick={confirmImport}>
-                  <Check size={18} style={backupActionIconStyle} /> Restore This Backup
+                  <Check size={18} style={backupActionIconStyle} /> <span>Restore This Backup</span>
                 </button>
                 <button className="btn btn-secondary w-100 flex align-center justify-center" style={{ padding: '0.9rem 1.5rem', minHeight: '48px' }} onClick={() => { setImportPreview(null); setImportError(null); }}>
                   Choose Different File
@@ -1853,7 +1853,7 @@ export default function Settings() {
               </div>
             ) : (
               <button className="btn btn-primary w-100 flex align-center justify-center" style={{ padding: '0.9rem 1.5rem', minHeight: '48px' }} onClick={() => importFileRef.current?.click()}>
-                <Upload size={18} style={backupActionIconStyle} /> Choose Backup File
+                <Upload size={18} style={backupActionIconStyle} /> <span>Choose Backup File</span>
               </button>
             )}
           </div>
@@ -1920,13 +1920,13 @@ export default function Settings() {
           <div className="flex-col gap-2">
             <span className="text-xs text-muted font-bold uppercase">support contact</span>
             <a href={`mailto:${SUPPORT_EMAIL}`} className="btn btn-secondary flex align-center justify-center gap-2" style={{ textDecoration: 'none' }}>
-              <Mail size={16} /> {SUPPORT_EMAIL}
+              <Mail size={16} /> <span>{SUPPORT_EMAIL}</span>
             </a>
           </div>
           <div className="flex-col gap-2">
             <span className="text-xs text-muted font-bold uppercase">privacy</span>
             <a href={PRIVACY_POLICY_URL} target="_blank" rel="noopener noreferrer" className="btn btn-secondary flex align-center justify-center gap-2" style={{ textDecoration: 'none' }}>
-              <ShieldAlert size={16} /> Privacy Policy
+              <ShieldAlert size={16} /> <span>Privacy Policy</span>
             </a>
           </div>
         </div>
@@ -2241,11 +2241,11 @@ export default function Settings() {
               </div>
             </div>
             {hasProfileChanges && (
-              <button className="btn btn-primary" style={{ padding: '1rem', fontWeight: 700 }} onClick={handleUpdateProfile}><Check size={20} /> Save Changes</button>
+              <button className="btn btn-primary" style={{ padding: '1rem', fontWeight: 700 }} onClick={handleUpdateProfile}><Check size={20} /> <span>Save Changes</span></button>
             )}
             {(data.user?.pinHash || data.user?.pin) && (
               <button className="btn btn-secondary" style={{ padding: '1rem', color: 'var(--danger)' }} onClick={handleRemovePin}>
-                <Trash2 size={18} /> Remove PIN (use without a lock)
+                <Trash2 size={18} /> <span>Remove PIN (use without a lock)</span>
               </button>
             )}
           </div>
@@ -2816,7 +2816,7 @@ export default function Settings() {
                   style={{ justifyContent: 'flex-start', padding: '1rem' }}
                   onClick={() => { setIsViewModeOpen(true); setIsActionSheetOpen(false); }}
                 >
-                  <Eye size={20} /> View Photo
+                  <Eye size={20} /> <span>View Photo</span>
                 </button>
               )}
               <button
@@ -2824,7 +2824,7 @@ export default function Settings() {
                 style={{ justifyContent: 'flex-start', padding: '1rem' }}
                 onClick={() => { fileInputRef.current?.click(); setIsActionSheetOpen(false); }}
               >
-                <Camera size={20} /> {data.user?.profileImage ? 'Change Photo' : 'Upload Photo'}
+                <Camera size={20} /> <span>{data.user?.profileImage ? 'Change Photo' : 'Upload Photo'}</span>
               </button>
               {data.user?.profileImage && (
                 <button
@@ -2832,7 +2832,7 @@ export default function Settings() {
                   style={{ justifyContent: 'flex-start', padding: '1rem' }}
                   onClick={() => { removeProfileImage(); setIsActionSheetOpen(false); }}
                 >
-                  <Trash2 size={20} /> Remove Photo
+                  <Trash2 size={20} /> <span>Remove Photo</span>
                 </button>
               )}
             </div>

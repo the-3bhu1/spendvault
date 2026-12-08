@@ -324,7 +324,7 @@ export default function AskVault({ isOpen: _isOpen, onClose, onOpenSettings, isD
               Your financial summary and relevant transactions are sent to Google's Gemini API to answer.
             </span>
             <button className="btn btn-primary flex align-center justify-center gap-2" onClick={onOpenSettings}>
-              <SettingsIcon size={16} /> Open Settings
+              <SettingsIcon size={16} /> <span>Open Settings</span>
             </button>
           </div>
         )}

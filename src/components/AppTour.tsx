@@ -872,7 +872,7 @@ export default function AppTour({ tourType, activeTab, setActiveTab, isHubOpen, 
             <div className="flex justify-between align-center" style={{ marginTop: '0.5rem' }}>
               {currentStep > 0 ? (
                 <button className="tour-btn-nav" onClick={handleBack}>
-                  <ArrowLeft size={16} /> Back
+                  <ArrowLeft size={16} /> <span>Back</span>
                 </button>
               ) : (
                 <button className="tour-btn-nav" onClick={finishTour}>
@@ -880,7 +880,7 @@ export default function AppTour({ tourType, activeTab, setActiveTab, isHubOpen, 
                 </button>
               )}
               <button className="btn btn-primary flex-center gap-2" style={{ padding: '0.5rem 1rem' }} onClick={handleNext}>
-                Next <ArrowRight size={16} />
+                <span>Next</span> <ArrowRight size={16} />
               </button>
             </div>
           )}

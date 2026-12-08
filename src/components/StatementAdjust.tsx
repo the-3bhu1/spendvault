@@ -96,7 +96,7 @@ export const StatementAdjustSheet: React.FC<{
               onClick={() => onApply(undefined)}
             >
               <RotateCcw size={18} />
-              Reset to {formatCurrency(computed)}
+              <span>Reset to {formatCurrency(computed)}</span>
             </button>
           )}
         </div>

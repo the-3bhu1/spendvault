@@ -321,7 +321,7 @@ export default function Debts() {
               className="btn btn-primary flex align-center gap-2"
               onClick={() => setShowAddModal(true)}
             >
-              <Plus size={18} strokeWidth={3} /> New Log
+              <Plus size={18} strokeWidth={3} /> <span>New Log</span>
             </button>
           </div>
 
@@ -729,13 +729,13 @@ function DebtDetail({ debt, onBack, onAddTx, onUpdateDebt, onDelete, setConfirmC
 
           <div ref={actionsRef} className="grid" style={{ gridTemplateColumns: 'repeat(2, 1fr)', gap: '1rem' }}>
             <button className="btn btn-primary" onClick={() => setShowActionModal('lent')} style={{ background: 'var(--success)', border: 'none', color: '#000' }}>
-              <ArrowUpRight size={18} /> Lent Money
+              <ArrowUpRight size={18} /> <span>Lent Money</span>
             </button>
             <button className="btn btn-primary" onClick={() => setShowActionModal('borrowed')} style={{ background: 'var(--danger)', border: 'none', color: '#fff' }}>
-              <ArrowDownLeft size={18} /> Borrowed
+              <ArrowDownLeft size={18} /> <span>Borrowed</span>
             </button>
             <button className="btn btn-secondary" onClick={() => setShowActionModal('repayment')} style={{ gridColumn: 'span 2' }}>
-              <History size={18} /> Repayment
+              <History size={18} /> <span>Repayment</span>
             </button>
           </div>
         </div>
@@ -1035,14 +1035,14 @@ function DebtDetail({ debt, onBack, onAddTx, onUpdateDebt, onDelete, setConfirmC
                 style={{ justifyContent: 'flex-start', padding: '1rem' }}
                 onClick={() => { setIsShareMenuOpen(false); handleShare(true); }}
               >
-                <ListTodo size={20} /> Open items only ({openCount})
+                <ListTodo size={20} /> <span>Open items only ({openCount})</span>
               </button>
               <button
                 className="btn btn-secondary w-100 flex-row align-center gap-3"
                 style={{ justifyContent: 'flex-start', padding: '1rem' }}
                 onClick={() => { setIsShareMenuOpen(false); handleShare(false); }}
               >
-                <History size={20} /> Full debt summary ({debt.transactions.length})
+                <History size={20} /> <span>Full debt summary ({debt.transactions.length})</span>
               </button>
             </div>
             <div className="modal-footer">

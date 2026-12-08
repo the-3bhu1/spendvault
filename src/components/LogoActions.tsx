@@ -161,14 +161,14 @@ export function LogoActionSheet({ slots, initialKey, onView, onCustom, onReset, 
             style={{ justifyContent: 'flex-start', padding: '1rem' }}
             onClick={() => onView(selected)}
           >
-            <Eye size={20} /> View {noun}
+            <Eye size={20} /> <span>View {noun}</span>
           </button>
           <button
             className="btn btn-secondary w-100 flex-row align-center gap-3"
             style={{ justifyContent: 'flex-start', padding: '1rem' }}
             onClick={() => onCustom(selected)}
           >
-            <Camera size={20} /> Custom {noun}
+            <Camera size={20} /> <span>Custom {noun}</span>
           </button>
           {selected.wordmark && !selected.wordmark.off && onRoundLogo && (
             <button
@@ -176,7 +176,7 @@ export function LogoActionSheet({ slots, initialKey, onView, onCustom, onReset, 
               style={{ justifyContent: 'flex-start', padding: '1rem' }}
               onClick={() => onRoundLogo(selected)}
             >
-              <Circle size={20} /> Use Round Logo Instead
+              <Circle size={20} /> <span>Use Round Logo Instead</span>
             </button>
           )}
           {(selected.custom || selected.wordmark?.off) && (
@@ -185,7 +185,7 @@ export function LogoActionSheet({ slots, initialKey, onView, onCustom, onReset, 
               style={{ justifyContent: 'flex-start', padding: '1rem' }}
               onClick={() => onReset(selected)}
             >
-              <Trash2 size={20} /> Reset to Default {noun}
+              <Trash2 size={20} /> <span>Reset to Default {noun}</span>
             </button>
           )}
         </div>
