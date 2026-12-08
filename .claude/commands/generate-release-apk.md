@@ -1,5 +1,5 @@
 ---
-description: Generate a signed release APK — audit export/backup logic for drift, refresh the Ask Vault knowledge doc with new features, bump the version (minor for features, patch for fixes), push+merge to main, build the APK, and publish it as a GitHub Release so installed apps offer the update.
+description: Generate a signed release APK — audit export/backup logic for drift, refresh the Ask Vault knowledge doc with new features, bump the version (minor for features, patch for fixes), commit on a release branch and merge it into main through a pull request (never commit to main directly), build the APK, and publish it as a GitHub Release so installed apps offer the update.
 ---
 
 You are generating a release APK for SpendVault (a Capacitor Android app). Follow these steps
@@ -65,7 +65,7 @@ Check whether recent user-facing UI changes, feature renames, tab additions, or 
 - Fix any stale tour text, target selectors, or broken tour steps, and verify with `npx tsc -b`
   (`tsc --noEmit` is a no-op here: the root tsconfig has `files: []`).
 
-## 4. Bump the version, then push and merge to `main`
+## 4. Bump the version, then merge into `main` through a branch
 
 Every release bumps `APP_VERSION` in `src/utils.ts` (`'vMAJOR.MINOR.PATCH'`). The in-app updater
 (`src/services/AppUpdateService.ts`) only offers a GitHub Release whose tag is newer than the
@@ -73,16 +73,19 @@ installed `APP_VERSION`, and Android refuses to install an APK whose versionCode
 release without a bump never reaches anyone. `versionCode`/`versionName` are derived from
 `APP_VERSION` by `android/app/build.gradle` (`v2.2.0` → 20200 / `2.2.0`): never hand-edit them.
 
-**Which number goes up** — decide from the commits since the previous release tag
-(`git describe --tags --abbrev=0 --match 'v*'`; `git log <tag>..HEAD --format=%s`):
+**Which number goes up** — decide from what actually changed since the previous release tag
+(`git describe --tags --abbrev=0 --match 'v*'`; `git log <tag>..HEAD --format=%s`, and the diffs).
+This is the user's hard rule (2026-12-08). Judge the CHANGE, not the commit prefix: a commit
+labelled `feat(...)` that only reworks how an existing screen looks or behaves is still a PATCH.
 
 | Bump | When | Example |
 |---|---|---|
-| **MINOR**, PATCH resets to 0 (`v2.2.3` → `v2.3.0`) | any `feat(...)` commit: a new feature or a visible change in how something works | a new screen, a redesigned tile, a new setting |
-| **PATCH** (`v2.2.0` → `v2.2.1`) | only `fix`, `docs`, `chore`, `refactor`, `test`, `style` commits | a wrong total, a misaligned row, a copy fix |
-| **MAJOR**, the rest reset (`v2.x.y` → `v3.0.0`) | ONLY when the user asks for it | a big redesign, a backup-breaking change, the public / Play Store launch |
+| **MINOR**, PATCH resets to 0 (`v2.3.x` → `v2.4.0`) | ONLY when a genuinely NEW feature ships: something the app could not do before | a new screen or tab, a new account type, a new setting that adds a capability |
+| **PATCH** (`v2.3.0` → `v2.3.1`) | everything else: bug fixes and UI/UX fixes, including redesigns or rearrangements of existing screens, alignment, copy, behaviour tweaks to existing flows | a wrong total, a misaligned row, a restyled card, a button removed or turned into an icon, a picker that now starts on Monday |
+| **MAJOR**, the rest reset (`v2.x.y` → `v3.0.0`) | very large, app-altering releases: major new features introduced together, a change to the app's architecture, or a change of the app's overall theme and look | a full redesign, a new data/storage architecture, a major new feature set |
 
 - A user's explicit request for this run ("make it v2.4.0", "just a patch") overrides the table.
+- When unsure between two levels, take the lower one and say why in the report.
 - Uncommitted work going into the release counts too: judge it the way its commit will be prefixed.
 - MINOR and PATCH must each stay under 100 (they're packed into versionCode); at 99, bump the
   next number up instead.
@@ -98,10 +101,22 @@ versions are the tags `gh release create` makes (step 6), not branches. (Until 2
 went to version-named branches, `build-ver-2.1` then `build-ver-2.2`; those are frozen history.)
 Work happens on short-lived `feat/…` / `fix/…` branches cut from `main` and merged back.
 
-- If there's pending work on another branch, merge it into `main`.
-- Commit any uncommitted changes needed for the release (ask first if it's unclear whether
-  something should be included).
-- Push `main` to `origin`.
+**Never commit directly to `main`, and never push to it directly.** Everything reaches `main`
+through a branch and a pull request, the release commit included (the user's standing rule,
+2026-12-08):
+
+- If you start on `main` with uncommitted changes, first cut a branch from it
+  (`git switch -c release/<APP_VERSION>`) so nothing is committed on `main` itself. Make sure
+  local `main` matches `origin/main` first (`git fetch` and compare); if it is behind, stop and ask.
+- If there's pending work on another branch, merge it into `main` with its own pull request, or
+  merge it into the release branch so it ships with the release.
+- Commit any uncommitted changes needed for the release, plus the version bump, on the release
+  branch (ask first if it's unclear whether something should be included).
+- Push the release branch (`git push -u origin release/<APP_VERSION>`), open a pull request into
+  `main` (`gh pr create --base main --head release/<APP_VERSION> --repo the-3bhu1/spendvault`),
+  wait for its checks to pass, and merge it (`gh pr merge --merge`). If a check fails, fix it on the
+  branch; never bypass it, and never merge with `--admin`.
+- Then `git switch main && git pull --ff-only`, so the build in step 5 runs from the merged `main`.
 - Pushing affects the shared remote — confirm with the user before pushing unless they've
   already told you to push as part of this request.
 - The repo's pre-commit guard (`.githooks/pre-commit`) blocks keystores, passwords and

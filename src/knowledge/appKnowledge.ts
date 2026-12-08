@@ -213,9 +213,11 @@ Actions (each account is a card on the Accounts tab):
   refuse NFC reads.
 - Gift card details: a gift card's add/edit form has a "Gift Card Details" block with the card
   number (or voucher/claim code), PIN, "Valid till" date and an optional balance-check page link.
-  "Scan voucher" takes a photo, or picks a screenshot of an e-voucher email. The phone reads it
-  (Android only; in a browser it can't) and fills the number, PIN, value, expiry and, if the name
-  is empty, the brand. If a Gemini key is saved, the first scan asks once whether to also send the
+  The camera button beside the block's title ("Scan voucher") takes a photo, or picks a screenshot of
+  an e-voucher email. The phone reads it (Android only; in a browser it can't) and fills the number,
+  PIN and expiry, plus the brand as the account name and the value as Card Value, but each of those
+  two only if it is still empty (or still holds what an earlier scan put there): a name or value you
+  typed yourself is never overwritten. If a Gemini key is saved, the first scan asks once whether to also send the
   photo to Gemini to correct misreads ("Use Gemini" / "Phone only"; change it later in Settings → AI
   Features → Gift Card Scan Check). Fields Gemini changed are marked "corrected"; always check them
   against the card. The photo is never kept. The scanned value only fills Card Value when adding a
@@ -253,7 +255,8 @@ Opening balances are stored per month ('YYYY-MM'); editing one applies from that
 - Tap a month's heading in the ledger to collapse or expand that month; the count beside it is the
   month's countable transactions, not every row.
 - In any date picker, tap the month-and-year heading to open "Jump to Date" and pick a month and year
-  directly instead of stepping back one month at a time.
+  directly instead of stepping back one month at a time. Weeks start on Monday, and Saturday and
+  Sunday sit on a faintly shaded strip at the right with dimmer numbers.
 - A transaction can't be logged with a future date: the Log Transaction date picker greys out every
   day after today (and the year list stops at this year), and saving a later date shows "Date can't
   be in the future". Bills still to come belong in Bills. Editing a row the app itself dated ahead
