@@ -32,6 +32,8 @@ interface CustomDatePickerProps {
 
 type ViewMode = 'calendar' | 'selector';
 
+const WEEK = { weekStartsOn: 1 } as const;
+
 const DatePickerPanel: React.FC<Omit<CustomDatePickerProps, 'isOpen'>> = ({
   value,
   onChange,
@@ -47,17 +49,17 @@ const DatePickerPanel: React.FC<Omit<CustomDatePickerProps, 'isOpen'>> = ({
 
   const monthStart = startOfMonth(viewDate);
   const monthEnd = endOfMonth(monthStart);
-  const startDate = startOfWeek(monthStart);
-  let endDate = endOfWeek(monthEnd);
+  const startDate = startOfWeek(monthStart, WEEK);
+  let endDate = endOfWeek(monthEnd, WEEK);
 
   // Always show 6 rows (42 cells) for consistent height
   let calendarDays = eachDayOfInterval({ start: startDate, end: endDate });
   while (calendarDays.length < 42) {
-    endDate = endOfWeek(new Date(endDate.getTime() + 86400000));
+    endDate = endOfWeek(new Date(endDate.getTime() + 86400000), WEEK);
     calendarDays = eachDayOfInterval({ start: startDate, end: endDate });
   }
 
-  const weekDays = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+  const weekDays = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   
   /* Five years, the selected one dead centre with two either side. Eight of them shared the same
@@ -151,7 +153,11 @@ const DatePickerPanel: React.FC<Omit<CustomDatePickerProps, 'isOpen'>> = ({
                 </div>
 
                 {/* Calendar Grid */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '4px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '4px', position: 'relative', isolation: 'isolate' }}>
+                  <div
+                    aria-hidden
+                    style={{ position: 'absolute', top: 0, bottom: 0, right: 0, width: 'calc((100% - 24px) * 2 / 7 + 4px)', background: 'color-mix(in srgb, var(--text-primary) 4%, transparent)', borderRadius: '10px', zIndex: -1, pointerEvents: 'none' }}
+                  />
                   {weekDays.map((day, i) => (
                     <div key={i} className="text-center text-xs text-muted font-bold" style={{ padding: '0.5rem 0' }}>
                       {day}
@@ -162,6 +168,7 @@ const DatePickerPanel: React.FC<Omit<CustomDatePickerProps, 'isOpen'>> = ({
                     const isCurrentMonth = isSameMonth(date, monthStart);
                     const isCurrentDay = isToday(date);
                     const isDisabled = isDayAfterMax(date);
+                    const isWeekend = i % 7 >= 5;
 
                     return (
                       <div
@@ -174,7 +181,7 @@ const DatePickerPanel: React.FC<Omit<CustomDatePickerProps, 'isOpen'>> = ({
                           fontSize: '0.8rem',
                           borderRadius: '10px',
                           background: isSelected ? 'var(--success)' : 'transparent',
-                          color: isSelected ? '#000' : (isCurrentMonth ? 'var(--text-primary)' : 'var(--text-secondary)'),
+                          color: isSelected ? '#000' : (isCurrentMonth && !isWeekend ? 'var(--text-primary)' : 'var(--text-secondary)'),
                           opacity: isDisabled ? 0.18 : (isCurrentMonth ? 1 : 0.3),
                           cursor: isDisabled ? 'default' : undefined,
                           position: 'relative',
