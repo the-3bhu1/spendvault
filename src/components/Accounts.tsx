@@ -2310,9 +2310,9 @@ export default function Accounts({ onViewStatement, reveal }: { onViewStatement:
                   setAccount={setNewAccount}
                   // Only on add: when editing, the field is the CURRENT balance, and a voucher's face
                   // value would wipe out what has been spent from it.
-                  onValueScanned={value => {
+                  onValueScanned={(value, previous) => {
                     if (editId) return;
-                    setOpeningBalanceInput(String(value));
+                    setOpeningBalanceInput(current => (!current.trim() || current === previous ? String(value) : current));
                     if (errors.openingBalance) setErrors(prev => ({ ...prev, openingBalance: '' }));
                   }}
                   onPickExpiry={() => setDatePickerTarget({ type: 'giftExpiry' })}

@@ -18,7 +18,7 @@ interface Props {
    *  not undo what the user typed meanwhile. */
   setAccount: Dispatch<SetStateAction<Partial<Account>>>;
   /** A value read off the voucher, for the form's Card Value field (which the form owns). */
-  onValueScanned: (value: number) => void;
+  onValueScanned: (value: number, previous: string | undefined) => void;
   onPickExpiry: () => void;
   appLocked: boolean;
 }
@@ -35,17 +35,26 @@ export default function GiftCardFields({ account, setAccount, onValueScanned, on
   const [scanNote, setScanNote] = useState('');
   const [corrected, setCorrected] = useState<VoucherField[]>([]);
   const [consentFor, setConsentFor] = useState<null | { image: { base64: string; mimeType: string }; onDevice: VoucherFields | null }>(null);
+  const scannedName = useRef<string | undefined>(undefined);
+  const scannedValue = useRef<string | undefined>(undefined);
   const cd = account.cardDetails || {};
 
   const apply = (f: VoucherFields) => {
-    setAccount(a => ({
-      ...a,
-      ...(f.cardNumber || f.pin ? { cardDetails: { ...a.cardDetails, ...(f.cardNumber ? { cardNumber: f.cardNumber } : {}), ...(f.pin ? { pin: f.pin } : {}) } } : {}),
-      ...(f.expiry ? { giftCardExpiry: f.expiry } : {}),
-      // The brand names the account, but never over a name the user already typed.
-      ...(f.brand && !a.name?.trim() ? { name: f.brand } : {}),
-    }));
-    if (f.value !== undefined) onValueScanned(f.value);
+    setAccount(a => {
+      const nameFree = !a.name?.trim() || a.name === scannedName.current;
+      if (f.brand && nameFree) scannedName.current = f.brand;
+      return {
+        ...a,
+        ...(f.cardNumber || f.pin ? { cardDetails: { ...a.cardDetails, ...(f.cardNumber ? { cardNumber: f.cardNumber } : {}), ...(f.pin ? { pin: f.pin } : {}) } } : {}),
+        ...(f.expiry ? { giftCardExpiry: f.expiry } : {}),
+        // The brand names the account, but never over a name the user already typed.
+        ...(f.brand && nameFree ? { name: f.brand } : {}),
+      };
+    });
+    if (f.value !== undefined) {
+      onValueScanned(f.value, scannedValue.current);
+      scannedValue.current = String(f.value);
+    }
   };
 
   const runGemini = async (image: { base64: string; mimeType: string }, onDevice: VoucherFields | null) => {
@@ -123,9 +132,11 @@ export default function GiftCardFields({ account, setAccount, onValueScanned, on
           className="btn btn-secondary"
           disabled={!!scan}
           onClick={() => fileRef.current?.click()}
-          style={{ flexShrink: 0, minHeight: 'auto', padding: '0.4rem 0.8rem', display: 'flex', alignItems: 'center', gap: '0.4rem', boxShadow: '2px 2px 0 #000' }}
+          title="Scan voucher"
+          aria-label="Scan voucher"
+          style={{ flexShrink: 0, width: '30px', height: '30px', padding: 0, minHeight: 'auto', display: 'flex', alignItems: 'center', justifyContent: 'center', color: scan ? 'var(--accent)' : 'var(--text-muted)', boxShadow: '2px 2px 0 #000' }}
         >
-          <Camera size={14} /><span>{scan === 'reading' ? 'Reading…' : scan === 'checking' ? 'Checking…' : 'Scan voucher'}</span>
+          <Camera size={14} />
         </button>
         <input
           ref={fileRef}
@@ -138,7 +149,9 @@ export default function GiftCardFields({ account, setAccount, onValueScanned, on
       <p className="text-xs text-muted" style={{ margin: 0 }}>
         Take a photo of the card, or pick a screenshot of the e-voucher. It's read on this phone and not kept.
       </p>
-      {scanNote && <p className="text-xs" style={{ margin: 0, color: 'var(--text-primary)' }}>{scanNote}</p>}
+      {scan
+        ? <p className="text-xs" style={{ margin: 0, color: 'var(--text-primary)' }}>{scan === 'reading' ? 'Reading the photo…' : 'Checking the scan with Gemini…'}</p>
+        : scanNote && <p className="text-xs" style={{ margin: 0, color: 'var(--text-primary)' }}>{scanNote}</p>}
 
       <div className="flex-col gap-1">
         <label className="text-xs text-muted font-bold flex align-center gap-2">CARD NUMBER / CODE {mark('cardNumber')}</label>
@@ -179,15 +192,17 @@ export default function GiftCardFields({ account, setAccount, onValueScanned, on
 
       <div className="flex-col gap-1">
         <label className="text-xs text-muted font-bold flex align-center gap-2">VALID TILL {mark('expiry')}</label>
-        <div className="flex gap-2 align-center">
+        <div className="flex align-center" style={{ gap: '0.5rem' }}>
           <button
             type="button"
-            className="input-field"
+            className="input-field flex align-center justify-between row-with-action gap-3 clickable"
             onClick={onPickExpiry}
-            style={{ height: '48px', flex: 1, textAlign: 'left', display: 'flex', alignItems: 'center', gap: '0.5rem', color: account.giftCardExpiry ? 'var(--text-primary)' : 'var(--text-muted)' }}
+            style={{ height: '48px', flex: 1, minWidth: 0, textAlign: 'left' }}
           >
-            <Calendar size={16} />
-            {account.giftCardExpiry ? format(parseISO(account.giftCardExpiry), 'd MMM yyyy') : 'No expiry date'}
+            <span className="text-mono" style={{ color: account.giftCardExpiry ? 'var(--text-primary)' : 'var(--text-muted)' }}>
+              {account.giftCardExpiry ? format(parseISO(account.giftCardExpiry), 'EEE, d MMM yyyy') : 'No expiry date'}
+            </span>
+            <Calendar size={18} className="text-muted" style={{ flexShrink: 0 }} />
           </button>
           {account.giftCardExpiry && (
             <button type="button" className="btn btn-secondary" style={{ minHeight: 'auto', padding: '0.4rem 0.7rem' }}
