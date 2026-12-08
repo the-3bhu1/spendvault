@@ -906,9 +906,10 @@ Recurring bills — rent, utilities, subscriptions, credit card statements — w
 (daily/weekly/monthly/quarterly/half-yearly/yearly/custom), and a next due date. Each bill offers LOG
 (create a new transaction), LINK (attach an existing transaction instead), or PAID (record it
 without a transaction). All three do the same thing to the bill: they roll it to its next
-occurrence. That is for MANUAL bills: an auto-generated credit-card row offers only LOG — LINK is
-not shown, PAID refuses with "please log a payment to clear the balance", and it has no edit or
-delete button because the app generates it from the card itself.
+occurrence. That is for MANUAL bills: an auto-generated credit-card row offers only LOG, which
+fills the row — LINK and PAID are not shown, since a card's dues only clear when a payment
+transaction is recorded — and it has no edit or delete button because the app generates it from
+the card itself.
 A recurring bill has no "paid" or "done" state — it is only ever due again. There is no tick to
 clear and no completed list; the countdown IS the status. Pay a 90-day recharge on its due date and
 it immediately reads "in 90 days" for the next cycle. A bill that has passed its due date reads as
@@ -923,11 +924,17 @@ cards ever show that; a manual bill never does.
 There is exactly ONE row per credit card, never two. A card is not one row per statement, so an
 unpaid statement and a newly generated one do not appear side by side — they are added together on
 the card's single row, and the row breaks the total down. A card carrying money from an older
-statement shows a red band naming the months it is from ("Jul statement unpaid ₹5,000"), the current
-statement and its countdown beneath it ("This statement · In 2 days ₹7,240"), and then the sum as
-"To clear ₹12,240" with an OVERDUE badge. The figure LOG prefills is that total, not the current
-statement alone. A card whose own statement has simply gone past its date shows the countdown as
-"3 days overdue" instead, with no band, because nothing older is owed.
+statement shows a red band naming the months it is from, with that amount and an OVERDUE badge
+inside it ("Jul statement ₹5,000 OVERDUE"). The current statement and its countdown sit beneath it,
+outside the band because they are not late yet ("This statement ₹7,240" with the same clock badge
+other bills use, "IN 2 DAYS"), and then the
+sum as "To clear ₹12,240", with no badge of its own since only part of it is overdue. When the
+current statement is ₹0, the band is the whole row ("Jul statement ₹5,000 OVERDUE"): there is no
+separate figure under it, because the band's amount is everything owed. The figure LOG prefills is that
+total, not the current statement alone. A card whose latest statement has simply gone past its
+date, before the next one is cut, shows the same band with the day count as its badge ("Nov
+statement ₹5,667 6 DAYS OVERDUE"); if older statements are also unpaid, all of them are named in
+the one band with the total and an OVERDUE badge. So every overdue card reads the same way.
 An unpaid statement therefore stays in the card's outstanding balance and in its credit utilisation
 after the next statement is cut, instead of dropping out of both. Anything at or under ₹1 is still
 counted in that balance but is not called overdue — it is rounding residue, since a statement is

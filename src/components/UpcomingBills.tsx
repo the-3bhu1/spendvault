@@ -200,6 +200,7 @@ export default function UpcomingBills() {
         // how the old bill quietly stayed unpaid for a second month.
         amount: d.billed + d.overdue,
         billed: d.billed,
+        billedCycle: d.billedCycle,
         overdue: d.overdue,
         overdueCycles: d.overdueCycles,
         category: 'CC Payment',
@@ -231,7 +232,7 @@ export default function UpcomingBills() {
           <div className="flex justify-between row-with-action align-center">
             <h2 className="text-mono" style={{ fontSize: '1.5rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '1px', margin: 0 }}>upcoming bills</h2>
             <button className="btn btn-primary flex align-center gap-2" onClick={() => setActiveView('add')}>
-              <Plus size={18} strokeWidth={3} /> New Bill
+              <Plus size={18} strokeWidth={3} /> <span>New Bill</span>
             </button>
           </div>
 
@@ -252,10 +253,27 @@ export default function UpcomingBills() {
                 // Money left on a statement older than the current one. Overdue on its own terms
                 // whatever the current statement's date says — its own went by a cycle ago.
                 const ccOverdue = 'isCC' in bill ? bill.overdue : 0;
+                const ccBilled = 'isCC' in bill ? bill.billed : 0;
+                const ccCurrentLate = ccBilled > 0 && daysLeft < 0;
+                const ccLateAmount = ccOverdue + (ccCurrentLate ? ccBilled : 0);
+                const ccLateCycles = 'isCC' in bill ? [...bill.overdueCycles, ...(ccCurrentLate ? [bill.billedCycle] : [])] : [];
+                const ccHasCurrentStatement = ccOverdue > 0 && ccBilled > 0 && !ccCurrentLate;
                 const isOverdue = daysLeft < 0 || ccOverdue > 0;
                 const isUrgent = daysLeft <= 3;
                 // Credit cards only — a statement genuinely settles. Manual bills never reach here.
                 const isPaidCC = ('isCC' in bill && bill.isPaid);
+                const dueBadge = (paid: boolean, overdue: boolean) => (
+                  <div className="flex align-center gap-1 text-xs font-bold px-2 py-1" style={{
+                    borderRadius: '6px',
+                    background: paid ? 'rgba(16, 185, 129, 0.1)' : overdue ? 'var(--danger)' : isUrgent ? 'rgba(255, 159, 10, 0.1)' : 'var(--bg-hover)',
+                    color: paid ? 'var(--success-color, #10b981)' : overdue ? 'white' : isUrgent ? 'var(--warning-color, #ff9f0a)' : 'var(--text-muted)',
+                    textTransform: 'uppercase',
+                    whiteSpace: 'nowrap'
+                  }}>
+                    {paid ? <Check size={12} /> : overdue ? <AlertCircle size={12} /> : <Clock size={12} />}
+                    {paid ? 'No Dues' : formatDays(daysLeft)}
+                  </div>
+                );
 
                 return (
                   <div key={bill.id} className="card flex-col gap-5 tour-bill-card" style={{
@@ -310,36 +328,45 @@ export default function UpcomingBills() {
                       )}
                     </div>
 
-                    {/* Row 1b: what the figure below is made of, and ONLY when a statement has
-                        actually been allowed to roll. Every card that is up to date keeps the
-                        two-row layout it has always had — this is not a slot sitting empty.
+                    {/* Row 1b: what the figure below is made of, and ONLY when a statement is past
+                        its due date. Every card that is up to date keeps the two-row layout it has
+                        always had — this is not a slot sitting empty.
 
                         The breakdown exists because the total alone is unactionable: "₹12,240" on a
                         card whose statement says ₹7,240 reads as a bug in the app rather than as a
                         month you skipped, and the fix for the two is not the same. */}
-                    {ccOverdue > 0 && (
-                      <div className="flex-col gap-2" style={{
-                        border: '2px solid var(--danger)',
-                        borderRadius: '10px',
-                        padding: '0.6rem 0.75rem',
-                        background: 'rgba(255, 59, 48, 0.08)'
-                      }}>
-                        <div className="flex align-center justify-between row-with-action gap-2">
+                    {ccLateAmount > 0 && (
+                      <div className="flex-col" style={{ gap: '0.6rem', marginTop: '0.85rem', marginBottom: '0.35rem' }}>
+                        <div className="flex align-center justify-between row-with-action" style={{
+                          gap: '0.6rem',
+                          border: '2px solid var(--danger)',
+                          borderRadius: '10px',
+                          padding: '0.6rem 0.75rem',
+                          background: 'rgba(255, 59, 48, 0.08)'
+                        }}>
                           <span className="flex align-center gap-2 text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--danger)', minWidth: 0 }}>
                             <AlertCircle size={13} strokeWidth={3} style={{ flexShrink: 0 }} />
-                            {namedStatements('isCC' in bill ? bill.overdueCycles : [])} unpaid
+                            {namedStatements(ccLateCycles)}
                           </span>
-                          <span className="text-sm font-bold" style={{ fontFamily: 'var(--font-mono)', color: 'var(--danger)', flexShrink: 0 }}>
-                            ₹{ccOverdue.toLocaleString('en-IN')}
+                          <span className="flex align-center" style={{ gap: '0.5rem', flexShrink: 0 }}>
+                            <span className="text-sm font-bold" style={{ fontFamily: 'var(--font-mono)', color: 'var(--danger)' }}>
+                              ₹{ccLateAmount.toLocaleString('en-IN')}
+                            </span>
+                            <span className="text-xs font-bold" style={{ padding: '0.2rem 0.5rem', borderRadius: '6px', background: 'var(--danger)', color: 'white', textTransform: 'uppercase', whiteSpace: 'nowrap' }}>
+                              {ccOverdue > 0 ? 'Overdue' : formatDays(daysLeft)}
+                            </span>
                           </span>
                         </div>
-                        {'isCC' in bill && bill.billed > 0 && (
+                        {'isCC' in bill && ccHasCurrentStatement && (
                           <div className="flex align-center justify-between row-with-action gap-2">
                             <span className="text-muted text-xs font-bold uppercase tracking-wider" style={{ minWidth: 0 }}>
-                              This statement · {formatDays(daysLeft)}
+                              This statement
                             </span>
-                            <span className="text-sm font-bold" style={{ fontFamily: 'var(--font-mono)', flexShrink: 0 }}>
-                              ₹{bill.billed.toLocaleString('en-IN')}
+                            <span className="flex align-center gap-3" style={{ flexShrink: 0 }}>
+                              <span className="text-sm font-bold" style={{ fontFamily: 'var(--font-mono)' }}>
+                                ₹{bill.billed.toLocaleString('en-IN')}
+                              </span>
+                              {dueBadge(false, false)}
                             </span>
                           </div>
                         )}
@@ -355,24 +382,15 @@ export default function UpcomingBills() {
                         went unnoticed because the only way to reach it was an overdue MANUAL bill;
                         a credit card could not get here at all until getCardDues stopped flooring
                         daysToDue at zero. */}
-                    <div className="flex justify-end align-center gap-3">
-                      {ccOverdue > 0 && (
+                    {(ccLateAmount <= 0 || ccHasCurrentStatement) && <div className="flex justify-end align-center gap-3">
+                      {ccHasCurrentStatement && (
                         <span className="text-muted text-xs font-bold uppercase tracking-wider" style={{ marginRight: 'auto' }}>To clear</span>
                       )}
-                      <span className="text-xl font-bold" style={{ fontFamily: 'var(--font-mono)', color: isOverdue && !isPaidCC ? 'var(--danger)' : undefined }}>
+                      <span className="text-xl font-bold" style={{ fontFamily: 'var(--font-mono)', color: isOverdue && !isPaidCC && ccLateAmount <= 0 ? 'var(--danger)' : undefined }}>
                         {bill.amount > 0 ? `₹${bill.amount.toLocaleString('en-IN')}` : isPaidCC ? 'PAID' : '--'}
                       </span>
-                      <div className="flex align-center gap-1 text-xs font-bold px-2 py-1" style={{
-                        borderRadius: '6px',
-                        background: isPaidCC ? 'rgba(16, 185, 129, 0.1)' : isOverdue ? 'var(--danger)' : isUrgent ? 'rgba(255, 159, 10, 0.1)' : 'var(--bg-hover)',
-                        color: isPaidCC ? 'var(--success-color, #10b981)' : isOverdue ? 'white' : isUrgent ? 'var(--warning-color, #ff9f0a)' : 'var(--text-muted)',
-                        textTransform: 'uppercase',
-                        whiteSpace: 'nowrap'
-                      }}>
-                        {isPaidCC ? <Check size={12} /> : isOverdue ? <AlertCircle size={12} /> : <Clock size={12} />}
-                        {isPaidCC ? 'No Dues' : daysLeft < 0 ? formatDays(daysLeft) : ccOverdue > 0 ? 'Overdue' : formatDays(daysLeft)}
-                      </div>
-                    </div>
+                      {ccLateAmount <= 0 && dueBadge(isPaidCC, isOverdue)}
+                    </div>}
 
                     {!isPaidCC && (
                       <div className={`flex gap-2 tour-bill-actions${bill.id.startsWith('demo_') ? ' tour-demo-bill-actions' : ''}`} style={{ width: '100%', marginTop: '0.5rem' }}>
@@ -395,7 +413,7 @@ export default function UpcomingBills() {
                             setIsLogModalOpen(true);
                           }}
                         >
-                          <ArrowUpRight size={14} strokeWidth={3} /> LOG
+                          <ArrowUpRight size={14} strokeWidth={3} /> <span>LOG</span>
                         </button>
                         {!('isCC' in bill) && (
                           <button
@@ -417,33 +435,29 @@ export default function UpcomingBills() {
                               setIsLinkModalOpen(true);
                             }}
                           >
-                            <Link size={14} strokeWidth={2.5} /> LINK
+                            <Link size={14} strokeWidth={2.5} /> <span>LINK</span>
                           </button>
                         )}
-                        <button
-                          className="btn flex-center gap-1"
-                          style={{
-                            height: '40px',
-                            padding: '0 4px',
-                            fontSize: '0.75rem',
-                            fontWeight: 800,
-                            border: '2px solid var(--border-color)',
-                            boxShadow: '3px 3px 0 var(--border-color)',
-                            background: 'var(--bg-hover)',
-                            color: 'var(--success-color, #10b981)',
-                            boxSizing: 'border-box',
-                            flex: 1
-                          }}
-                          onClick={() => {
-                            if ('isCC' in bill) {
-                              alert('For Credit Card bills, please log a payment to clear the balance.');
-                            } else {
-                              handleMarkAsPaid(bill as RecurringBill);
-                            }
-                          }}
-                        >
-                          <Check size={14} strokeWidth={3} /> PAID
-                        </button>
+                        {!('isCC' in bill) && (
+                          <button
+                            className="btn flex-center gap-1"
+                            style={{
+                              height: '40px',
+                              padding: '0 4px',
+                              fontSize: '0.75rem',
+                              fontWeight: 800,
+                              border: '2px solid var(--border-color)',
+                              boxShadow: '3px 3px 0 var(--border-color)',
+                              background: 'var(--bg-hover)',
+                              color: 'var(--success-color, #10b981)',
+                              boxSizing: 'border-box',
+                              flex: 1
+                            }}
+                            onClick={() => handleMarkAsPaid(bill as RecurringBill)}
+                          >
+                            <Check size={14} strokeWidth={3} /> <span>PAID</span>
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>
