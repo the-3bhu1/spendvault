@@ -214,13 +214,24 @@ Actions (each account is a card on the Accounts tab):
 - Gift card details: a gift card's add/edit form has a "Gift Card Details" block with the card
   number (or voucher/claim code), PIN, "Valid till" date and an optional balance-check page link.
   The camera button beside the block's title ("Scan voucher") takes a photo, or picks a screenshot of
-  an e-voucher email. The phone reads it (Android only; in a browser it can't) and fills the number,
-  PIN and expiry, plus the brand as the account name and the value as Card Value, but each of those
-  two only if it is still empty (or still holds what an earlier scan put there): a name or value you
-  typed yourself is never overwritten. If a Gemini key is saved, the first scan asks once whether to also send the
-  photo to Gemini to correct misreads ("Use Gemini" / "Phone only"; change it later in Settings → AI
-  Features → Gift Card Scan Check). Fields Gemini changed are marked "corrected"; always check them
-  against the card. The photo is never kept. The scanned value only fills Card Value when adding a
+  an e-voucher email or a voucher app. The phone reads it (Android) and fills the number, PIN and
+  expiry, plus the brand as the account name and the value as Card Value, but each of those two only
+  if it is still empty (or still holds what an earlier scan put there): a name or value you typed
+  yourself is never overwritten. When a voucher shows both a voucher ID and a claim/voucher code
+  (Amazon-style), the code goes in Card Number. Card Value is what is LEFT on the card ("₹3,398 of
+  ₹4,500 remaining" fills 3,398), not its face value. If the number is cut off in a screenshot
+  (ends in "…"), it is left empty with a note to paste the full number. An expiry shown as a
+  countdown ("Expires in 93 days") is counted from the day the screenshot was taken (from its file
+  name or date), or today if that isn't known, with a note to check it; a date already past (often
+  the purchase date) is never used as the expiry. If a Gemini key is saved, the first scan asks once
+  whether to also send the photo to Gemini for a second look ("Use Gemini" / "Phone only"; change it
+  later in Settings → AI Features → Gift Card Scan Check). While Gemini reads, a "Checking the scan
+  with Gemini…" line with a Skip link shows and Save Account waits ("Reading…"); Skip keeps the phone's
+  reading. Fields Gemini filled in are tagged "added" and fields it changed "corrected" (on Account
+  Name and Card Value too); always check them against the card. In a browser (no phone reader) a
+  photo can only be read with a Gemini key and the gift card Gemini check allowed ("Don't send"
+  declines); without them the form says why and the details are typed in. Valid Till clears with
+  the ✕ beside it. The photo is never kept. The scanned value only fills Card Value when adding a
   card, never when editing (that field is then the current balance). The number and PIN are
   stored encrypted on the phone. Unlike a CVV, they ARE included in backups, so a restored gift card
   can still be spent. The card tile shows the expiry, turning amber in the last 7 days and red once
@@ -275,8 +286,11 @@ Actions (Transactions tab):
 - Add: tap "+", fill details, save.
 - Edit: tap a transaction row (a quick tap) to open its editor.
 - Description suggestions: after 2 typed letters the Description field lists up to 5 past
-  descriptions containing them; picking one also fills in that past transaction's amount, category,
-  account and type where you haven't set them yet.
+  descriptions containing them, an exact match first (so "Curd" still shows when you've typed
+  "Curd"), then ones starting with what you typed, then ones with a word starting with it, then the
+  rest, newest first within each; picking one also fills in that past transaction's amount,
+  category, account and type (from the latest transaction with that description) where you haven't
+  set them yet.
 - Scroll to top: scrolled more than about one screen down the ledger, an ↑ button appears at the
   bottom right, above the nav bar; tap it to jump straight back to the top.
 - Delete: swipe the row to the RIGHT until the red DELETE appears, then release. Deleting also
@@ -1105,7 +1119,9 @@ seconds before retiring: how many were detected as transactions, and how many we
 real ones (the dropped count appears nowhere else — a filtered SMS leaves no other trace). If there
 are also messages waiting to be confirmed, the pending card and the screening card share a single
 row, half the width each, rather than stacking. The merchant
-name parsed out of the SMS becomes the transaction's description (kept in the bank's original casing).
+name parsed out of the SMS becomes the transaction's description (kept in the bank's original casing);
+the bank's safety footer (helpline numbers, "if not done by you…") and your own account number ("Ac XX1234")
+are never taken as the merchant.
 That preview queue is saved on-device so it survives closing/restarting the app, but it is device-local
 and is deliberately NOT included in a backup/export — confirm or discard pending items before restoring
 a backup elsewhere.
