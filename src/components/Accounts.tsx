@@ -1,13 +1,14 @@
 import { Fragment, useState, useRef, useEffect, useMemo, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { format, parseISO } from 'date-fns';
 import { useFinance } from '../FinanceContext';
-import { Pencil, Trash2, Plus, FileText, CreditCard, Check, X, RefreshCw, ChevronDown, CalendarDays, Nfc, ScanLine, Ticket, Landmark } from 'lucide-react';
+import { Pencil, Trash2, Plus, FileText, CreditCard, Check, X, RefreshCw, ChevronDown, CalendarDays, Nfc, ScanLine, Ticket, Landmark, Loader2 } from 'lucide-react';
 import { fetchStockPrice, fetchMFNav, getCachedPrice, fetchPricesForSymbols, isCacheFresh, searchMFByName, searchStockByName, fetchCommodityPriceINR, getCachedCommodityPriceINR, isCommodityCacheFresh, getCommodityVendorFound } from '../services/MarketDataService';
 import type { MFSearchResult, StockSearchResult } from '../services/MarketDataService';
 import { getCommodityVendor } from '../services/GeminiConfig';
 import { CustomPicker } from './CustomPicker';
 import CustomDatePicker from './CustomDatePicker';
-import GiftCardFields from './GiftCardFields';
+import GiftCardFields, { ScanTag } from './GiftCardFields';
+import type { ScanMark } from '../services/giftCardParse';
 import { GiftCardSheet, CheckBalanceLink } from './GiftCardSheet';
 import BankDetailsFields from './BankDetailsFields';
 import { BankDetailsSheet } from './BankDetailsSheet';
@@ -362,6 +363,10 @@ export default function Accounts({ onViewStatement, reveal }: { onViewStatement:
   });
 
   const [openingBalanceInput, setOpeningBalanceInput] = useState('');
+  const openingBalanceRef = useRef(openingBalanceInput);
+  openingBalanceRef.current = openingBalanceInput;
+  const [giftScanBusy, setGiftScanBusy] = useState(false);
+  const [giftMarks, setGiftMarks] = useState<{ name?: ScanMark; value?: ScanMark }>({});
   /* Where a credit card stands on the day it is ADDED — the last bill still owed, the spends since,
      and (for a spend-waived card) the total spent this card year. They replace the one "opening
      balance" a card used to get, which no card screen ever read. See CardStartService. */
@@ -2219,12 +2224,13 @@ export default function Accounts({ onViewStatement, reveal }: { onViewStatement:
             </div>
             <div className="modal-body" ref={modalBodyRef}>
               <div className="input-group">
-                <label>Account Name</label>
+                <label>Account Name{newAccount.type === 'gift_card' && <ScanTag mark={giftMarks.name} />}</label>
                 <input
                   className={`input-field ${errors.name ? 'border-danger' : ''}`}
                   value={newAccount.name}
                   onChange={e => {
                     setNewAccount({ ...newAccount, name: e.target.value });
+                    if (giftMarks.name) setGiftMarks(m => ({ ...m, name: undefined }));
                     if (errors.name) setErrors(prev => ({ ...prev, name: '' }));
                   }}
                   placeholder={ACCOUNT_NAME_PLACEHOLDER[newAccount.type || ''] || 'Name this account'}
@@ -2289,6 +2295,7 @@ export default function Accounts({ onViewStatement, reveal }: { onViewStatement:
                     {' '}({newAccount.type === 'gift_card' ? '₹' : newAccount.type === 'rewards' && newAccount.rewardUnit?.trim() && (newAccount.pointsConversionRate || 0) > 0
                       ? newAccount.rewardUnit.trim()
                       : 'Current Month'})
+                    {newAccount.type === 'gift_card' && <ScanTag mark={giftMarks.value} />}
                   </label>
                   <NumericInput
                     allowNegative={balanceMayBeNegative || !!editId}
@@ -2296,6 +2303,7 @@ export default function Accounts({ onViewStatement, reveal }: { onViewStatement:
                     value={openingBalanceInput}
                     onValueChange={(text) => {
                       setOpeningBalanceInput(text);
+                      if (giftMarks.value) setGiftMarks(m => ({ ...m, value: undefined }));
                       if (errors.openingBalance) setErrors(prev => ({ ...prev, openingBalance: '' }));
                     }}
                     placeholder="0.00"
@@ -2311,12 +2319,17 @@ export default function Accounts({ onViewStatement, reveal }: { onViewStatement:
                   // Only on add: when editing, the field is the CURRENT balance, and a voucher's face
                   // value would wipe out what has been spent from it.
                   onValueScanned={(value, previous) => {
-                    if (editId) return;
-                    setOpeningBalanceInput(current => (!current.trim() || current === previous ? String(value) : current));
+                    const current = openingBalanceRef.current;
+                    if (editId || (current.trim() && current !== previous)) return false;
+                    openingBalanceRef.current = String(value);
+                    setOpeningBalanceInput(String(value));
                     if (errors.openingBalance) setErrors(prev => ({ ...prev, openingBalance: '' }));
+                    return true;
                   }}
                   onPickExpiry={() => setDatePickerTarget({ type: 'giftExpiry' })}
                   appLocked={!!(data.user?.pinHash || data.user?.pin)}
+                  onBusyChange={setGiftScanBusy}
+                  onFormMarks={setGiftMarks}
                 />
               )}
 
@@ -3795,7 +3808,9 @@ export default function Accounts({ onViewStatement, reveal }: { onViewStatement:
             </div>
             <div className="modal-footer">
               <button className="btn btn-secondary" onClick={() => setIsModalOpen(false)}>Cancel</button>
-              <button className="btn btn-primary" onClick={handleSave}>Save Account</button>
+              <button className="btn btn-primary" onClick={handleSave} disabled={giftScanBusy} style={giftScanBusy ? { display: 'inline-flex', alignItems: 'center', gap: '0.4rem', opacity: 0.7 } : undefined}>
+                {giftScanBusy ? <><Loader2 size={14} className="icon-spin" /><span>Reading…</span></> : <span>Save Account</span>}
+              </button>
             </div>
           </div>
         </div>

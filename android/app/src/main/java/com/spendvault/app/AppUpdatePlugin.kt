@@ -40,9 +40,8 @@ class AppUpdatePlugin : Plugin() {
 
     @PluginMethod
     fun getInfo(call: PluginCall) {
-        val pm = context.packageManager
-        val info = pm.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)
-        val declared = info.requestedPermissions?.contains(Manifest.permission.REQUEST_INSTALL_PACKAGES) == true
+        val info = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)
+        val declared = declaresInstallPermission(info)
         call.resolve(JSObject().apply {
             put("selfUpdate", declared)
             put("canInstall", canInstall())
@@ -91,8 +90,13 @@ class AppUpdatePlugin : Plugin() {
         }
     }
 
+    private fun declaresInstallPermission(
+        info: PackageInfo = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS),
+    ): Boolean = info.requestedPermissions?.contains(Manifest.permission.REQUEST_INSTALL_PACKAGES) == true
+
     private fun canInstall(): Boolean =
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.O || context.packageManager.canRequestPackageInstalls()
+        declaresInstallPermission() &&
+            (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || context.packageManager.canRequestPackageInstalls())
 
     private fun download(from: String, to: File) {
         // github.com answers a release download with a redirect to its asset host; both are https,

@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react';
 import { matchDescriptions, SuggestionDropdown } from './DescriptionSuggestions';
 import { format, parseISO } from 'date-fns';
 import { useFinance } from '../FinanceContext';
@@ -162,6 +162,8 @@ const splitPointsOf = (source: SplitDraft, acc: Account | undefined): number | u
   return pts && pts > 0 ? pts : undefined;
 };
 
+const newestFirst = (a: Transaction, b: Transaction) => b.date.localeCompare(a.date) || (b.order ?? 0) - (a.order ?? 0);
+
 const blankTx = (): Partial<Transaction> => ({
   date: format(new Date(), 'yyyy-MM-dd'),
   description: '', accountId: '', type: 'debit', amount: 0, category: '', isRecurring: false,
@@ -215,6 +217,7 @@ export const LogTransactionForm: React.FC<LogTransactionFormProps> = ({
   const [inputStrings, setInputStrings] = useState(() => buildInputStrings(blankTx()));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [descriptionSuggestions, setDescriptionSuggestions] = useState<string[]>([]);
+  const transactionsNewestFirst = useMemo(() => [...data.transactions].sort(newestFirst), [data.transactions]);
   const [paymentSourceAccountId, setPaymentSourceAccountId] = useState('');
   const [ccPaymentCycleTarget, setCcPaymentCycleTarget] = useState<'current_cycle' | 'previous_statement'>('previous_statement');
   const [selectedCashbackLevelId, setSelectedCashbackLevelId] = useState('');
@@ -509,17 +512,11 @@ export const LogTransactionForm: React.FC<LogTransactionFormProps> = ({
   const handleDescriptionChange = (val: string) => {
     setNewTx(prev => ({ ...prev, description: val }));
     if (errors.description) setErrors(prev => ({ ...prev, description: '' }));
-    setDescriptionSuggestions(matchDescriptions(data.transactions.map(t => t.description), val));
+    setDescriptionSuggestions(matchDescriptions(transactionsNewestFirst.map(t => t.description), val, { keepTyped: true }));
   };
 
   const selectSuggestion = (suggestion: string) => {
-    const pastTx = data.transactions
-      .filter(t => t.description === suggestion)
-      .sort((a, b) => {
-        const dateComparison = b.date.localeCompare(a.date);
-        if (dateComparison !== 0) return dateComparison;
-        return (b.order ?? 0) - (a.order ?? 0);
-      })[0];
+    const pastTx = transactionsNewestFirst.find(t => t.description === suggestion);
 
     const isAmountUnselected = !newTx.amount || newTx.amount === 0;
     const isCategoryUnselected = !newTx.category;
