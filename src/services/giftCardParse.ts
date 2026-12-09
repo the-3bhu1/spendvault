@@ -11,14 +11,26 @@ export interface VoucherFields {
   pin?: string;
   value?: number;
   expiry?: string; // 'YYYY-MM-DD'
+  cardNumberCut?: boolean;
+  expiryInDays?: number;
 }
-export type VoucherField = keyof VoucherFields;
+export type VoucherField = 'brand' | 'cardNumber' | 'pin' | 'value' | 'expiry';
+export const VOUCHER_FIELDS: VoucherField[] = ['brand', 'cardNumber', 'pin', 'value', 'expiry'];
+export type ScanMark = 'added' | 'corrected';
+export interface ReadOptions { asOf?: string }
 
 const NUMBER_LABEL = /\b(?:e-?\s?gift\s*card|gift\s*card|card|voucher|claim)\s*(?:no\.?|number|num|#|code)\b|\bvoucher\s*code\b|\bclaim\s*code\b|\bcard\s*no\b/i;
 const PIN_LABEL = /\b(?:card\s*)?pin(?:\s*(?:no\.?|number|code))?\b|\bsecurity\s*code\b|\bpasscode\b/i;
-const EXPIRY_LABEL = /\bvalid\s*(?:till|until|upto|up\s*to|thru|through|to)\b|\bexpir(?:y|es|ation|ing)\b(?:\s*(?:date|on))?|\bvalidity\b|\bexp\.?\s*date\b|\bvalid\s*before\b/i;
-const VALUE_LABEL = /\b(?:amount|value|denomination|worth|card\s*balance|balance)\b/i;
-const CURRENCY_AMOUNT = /(?:₹|\brs\.?|\binr)\s*([\d,]+(?:\.\d{1,2})?)/gi;
+const EXPIRY_LABEL = /\bvalid\s*(?:till|until|upto|up\s*to|thru|through|to)\b|\bexpir(?:y|es|ation|ing)\b(?:\s*(?:date|on))?|\bvalidity\b|\bexp\.?\s*date\b|\bvalid\s*before\b|^till\b/i;
+const VALUE_LABEL = /\b(?:amount|value|denomination|worth|card\s*balance|balance|remaining)\b/i;
+const RUPEE = String.raw`(?:₹|\brs\.?|\binr|\b[TZ](?=\s+\d))`;
+const CURRENCY_AMOUNT = new RegExp(`${RUPEE}\\s*([\\d,]+(?:\\.\\d{1,2})?)`, 'gi');
+const BARE_AMOUNT = new RegExp(`^${RUPEE}?\\s*(\\d{1,3}(?:,\\d{2,3})*(?:\\.\\d{1,2})?|\\d{1,7}(?:\\.\\d{1,2})?)$`, 'i');
+const LEFT_OF_TOTAL = new RegExp(`(?:${RUPEE}?\\s*([\\d,]+(?:\\.\\d{1,2})?)\\s+)?of\\s+${RUPEE}?\\s*[\\d,]+(?:\\.\\d{1,2})?\\s+(?:remaining|left)\\b`, 'i');
+const EXPIRES_IN_DAYS = /\b(?:expir(?:es|ing)|valid)\s+(?:in|for(?:\s+the\s+next)?)\s+(\d{1,4})\s+days?\b|\b(\d{1,4})\s+days?\s+(?:left|to\s+expir)/i;
+const STATUS_BAR = /^\d{1,2}:\d{2}(?:\s|$)/;
+const UI_NOISE = /^(?:copy|copied|tap\s+to\s+copy|share|show|hide|view|[^A-Za-z0-9]*[A-Za-z0-9]?[^A-Za-z0-9]*)$/i;
+const CODE_ONLY_LABEL = /^(?:card\s*)?(?:pin|code|pin\s*code|security\s*code)$/i;
 
 const MONTHS: Record<string, number> = {
   jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12,
@@ -31,6 +43,24 @@ const fullYear = (y: number) => (y < 100 ? 2000 + y : y);
 const isoDate = (y: number, m: number, d: number): string | undefined => {
   if (m < 1 || m > 12 || d < 1 || d > lastDay(y, m) || y < 2000 || y > 2100) return undefined;
   return `${y}-${pad(m)}-${pad(d)}`;
+};
+
+const localIso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+export const addDays = (iso: string, days: number): string => {
+  const [y, m, d] = iso.split('-').map(Number);
+  return localIso(new Date(y, m - 1, d + days));
+};
+
+export const captureDate = (fileName: string, lastModified: number | undefined, today: string = localIso(new Date())): { date: string; fromImage: boolean } => {
+  const named = fileName.match(/(20\d{2})[-_.]?(\d{2})[-_.]?(\d{2})/);
+  const fromName = named ? isoDate(+named[1], +named[2], +named[3]) : undefined;
+  if (fromName && fromName <= today && fromName >= addDays(today, -5 * 366)) return { date: fromName, fromImage: fromName !== today };
+  if (lastModified && lastModified > 0) {
+    const fromFile = localIso(new Date(lastModified));
+    if (fromFile < today && fromFile >= addDays(today, -5 * 366)) return { date: fromFile, fromImage: true };
+  }
+  return { date: today, fromImage: false };
 };
 
 /** Every date written in `text`, as YYYY-MM-DD. An Indian card writes the day first, so 05/03/2027 is 5 March. */
@@ -77,13 +107,35 @@ const fixDigits = (code: string): string => {
 };
 
 /** The text after a label on its line, or the next line when the label stands alone (a table layout). */
-const afterLabel = (lines: string[], i: number, label: RegExp): string => {
-  const line = lines[i];
+const restOfLine = (line: string, label: RegExp): string => {
   const match = line.match(label);
   const rest = match ? line.slice((match.index ?? 0) + match[0].length) : '';
-  const cleaned = rest.replace(/^[\s:#.\-–—=]+/, '').trim();
-  if (cleaned) return cleaned;
-  return (lines[i + 1] || '').trim();
+  return rest.replace(/^[\s:#.\-–—=]+/, '').trim();
+};
+
+const nextValueRow = (lines: string[], i: number): string => {
+  for (let j = i + 1; j <= i + 3 && j < lines.length; j++) {
+    if (!UI_NOISE.test(lines[j])) return lines[j].trim();
+  }
+  return '';
+};
+
+const afterLabel = (lines: string[], i: number, label: RegExp): string =>
+  restOfLine(lines[i], label) || nextValueRow(lines, i);
+
+const isCodeRow = (text: string) => text.split(/\s+/).every(t => /\d/.test(t) || t.replace(/[^A-Za-z0-9]/g, '').length <= 1);
+
+const looksCut = (text: string) => /\d(?:…|\.{2,})/.test(text) || (isCodeRow(text) && /\d\.(?=\s|$)/.test(text));
+
+const splitColumns = (row: string): { number?: string; pin?: string; cut: boolean } | undefined => {
+  const tokens = row.split(/\s+/).filter(t => t.replace(/[^A-Za-z0-9]/g, '').length >= 4);
+  if (tokens.length < 2) return undefined;
+  const numberText = tokens.slice(0, -1).join(' ');
+  return {
+    number: codeFrom(numberText, { min: 8, max: 25 }),
+    pin: codeFrom(tokens[tokens.length - 1], { min: 4, max: 10 }),
+    cut: looksCut(numberText),
+  };
 };
 
 const STOP_WORDS = /^(?:pin|code|no|number|valid|validity|exp|expiry|expires|rs|inr|amount|value|card|till|upto)$/i;
@@ -110,10 +162,17 @@ const codeFrom = (text: string, { min, max }: { min: number; max: number }): str
   return undefined;
 };
 
-const BRAND_SUFFIX = /\s*(?:e-?\s?gift\s*(?:card|voucher)s?|gift\s*(?:card|voucher)s?|e-?vouchers?|vouchers?|gift\s*certificates?)\b/i;
+const BRAND_SUFFIX = /\s*\b(?:e-?\s?gift\s*(?:card|voucher)s?|gift\s*(?:card|voucher)s?|e-?vouchers?|vouchers?|gift\s*certificates?|cards?\s*\(s\)|cards?(?=\s*$))/i;
 const BRAND_NOISE = /^(?:your|the|an?|dear|hi|hello|congratulations|here(?:'s| is)|you(?:'ve| have) (?:received|got)|this|my)\b\s*/i;
+const GENERIC_WORD = /^(?:shopping|active|added|expired|redeemed|used|gift|cards?|vouchers?|e|my|your|the|new|total|savings|digital|instant|trophy|room|details|wallet|claim|all|available|brand|store|online)$/i;
 
-const brandFrom = (lines: string[]): string | undefined => {
+const withoutGenericTail = (words: string[]) => {
+  const kept = [...words];
+  while (kept.length && GENERIC_WORD.test(kept[kept.length - 1])) kept.pop();
+  return kept;
+};
+
+const brandFrom = (lines: string[], fromScreenshot: boolean): string | undefined => {
   for (const line of lines.slice(0, 12)) {
     const m = line.match(BRAND_SUFFIX);
     if (!m || m.index === undefined) continue;
@@ -121,28 +180,49 @@ const brandFrom = (lines: string[]): string | undefined => {
     // "Congratulations! You have received a Croma" → keep the last few words only
     before = before.split(/[!:,.]/).pop()!.trim();
     while (BRAND_NOISE.test(before)) before = before.replace(BRAND_NOISE, '').trim();
-    const words = before.split(/\s+/).filter(Boolean).slice(-3);
+    const words = withoutGenericTail(before.split(/\s+/).filter(Boolean)).slice(-3);
+    if (words.every(w => w.split(/[^A-Za-z]+/).filter(Boolean).every(part => GENERIC_WORD.test(part)))) continue;
     const brand = words.join(' ');
     if (brand.length >= 2 && brand.length <= 30 && /[A-Za-z]/.test(brand)) return brand;
   }
   // A plastic card often has only the brand on its first line.
   const first = (lines[0] || '').trim();
-  if (/^[A-Za-z][A-Za-z&' .-]{1,23}$/.test(first) && !BRAND_NOISE.test(first)) return first;
+  if (!fromScreenshot && /^[A-Za-z][A-Za-z&' .-]{1,23}$/.test(first) && !BRAND_NOISE.test(first)) return first;
   return undefined;
+};
+
+const toAmount = (text: string | undefined): number | undefined => {
+  if (!text) return undefined;
+  const n = parseFloat(text.replace(/,/g, ''));
+  return n > 0 && n < 10_000_000 ? n : undefined;
 };
 
 const amountsIn = (text: string): number[] => {
   const out: number[] = [];
   for (const m of text.matchAll(CURRENCY_AMOUNT)) {
-    const n = parseFloat(m[1].replace(/,/g, ''));
-    if (n > 0 && n < 10_000_000) out.push(n);
+    const n = toAmount(m[1]);
+    if (n !== undefined) out.push(n);
   }
   return out;
 };
 
-export const parseVoucherText = (rawLines: string[]): VoucherFields => {
-  const lines = rawLines.map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+const bareAmount = (row: string | undefined) => toAmount(row?.trim().match(BARE_AMOUNT)?.[1]);
+
+const valueNear = (lines: string[], i: number): number | undefined => {
+  const line = lines[i];
+  const left = line.match(LEFT_OF_TOTAL);
+  if (left) return toAmount(left[1]) ?? bareAmount(lines[i - 1]);
+  const here = amountsIn(line)[0] ?? toAmount(restOfLine(line, VALUE_LABEL).match(/^([\d,]+(?:\.\d{1,2})?)\b/)?.[1]);
+  if (here !== undefined) return here;
+  return amountsIn(lines[i + 1] || '')[0] ?? amountsIn(lines[i - 1] || '')[0] ?? bareAmount(lines[i + 1]) ?? bareAmount(lines[i - 1]);
+};
+
+export const parseVoucherText = (rawLines: string[], { asOf = localIso(new Date()) }: ReadOptions = {}): VoucherFields => {
+  let lines = rawLines.map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const fromScreenshot = lines.slice(0, 2).some(l => STATUS_BAR.test(l));
+  if (fromScreenshot) lines = lines.filter((l, i) => !(i < 2 && STATUS_BAR.test(l)));
   const out: VoucherFields = {};
+  const future = (d: string) => d >= asOf;
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -151,43 +231,51 @@ export const parseVoucherText = (rawLines: string[]): VoucherFields => {
       const pin = codeFrom(afterLabel(lines, i, PIN_LABEL), { min: 4, max: 10 });
       if (pin) out.pin = pin;
     }
-    if (!out.cardNumber && NUMBER_LABEL.test(line)) {
-      let rest = afterLabel(lines, i, NUMBER_LABEL);
-      // Stop at a PIN on the same line.
-      const pinAt = rest.search(PIN_LABEL);
-      if (pinAt > 0) rest = rest.slice(0, pinAt);
-      const num = codeFrom(rest, { min: 8, max: 25 });
-      if (num) out.cardNumber = num;
+    if (!out.cardNumber && !out.cardNumberCut && NUMBER_LABEL.test(line)) {
+      const sameLine = restOfLine(line, NUMBER_LABEL);
+      const columns = CODE_ONLY_LABEL.test(sameLine) ? splitColumns(nextValueRow(lines, i)) : undefined;
+      if (columns) {
+        if (columns.cut) out.cardNumberCut = true;
+        else if (columns.number) out.cardNumber = columns.number;
+        if (columns.pin && !out.pin) out.pin = columns.pin;
+      } else {
+        let rest = afterLabel(lines, i, NUMBER_LABEL);
+        // Stop at a PIN on the same line.
+        const pinAt = rest.search(PIN_LABEL);
+        if (pinAt > 0) rest = rest.slice(0, pinAt);
+        const num = codeFrom(rest, { min: 8, max: 25 });
+        if (num && looksCut(rest)) out.cardNumberCut = true;
+        else if (num) out.cardNumber = num;
+      }
     }
     if (!out.expiry && EXPIRY_LABEL.test(line)) {
-      const dates = findDates(line.slice(line.search(EXPIRY_LABEL)));
-      const next = dates.length ? dates : findDates(lines[i + 1] || '');
+      const dates = findDates(line.slice(line.search(EXPIRY_LABEL))).filter(future);
+      const next = dates.length ? dates : findDates(lines[i + 1] || '').filter(future);
+      const inDays = line.match(EXPIRES_IN_DAYS);
       if (next.length) out.expiry = next[0];
+      else if (inDays) {
+        out.expiryInDays = +(inDays[1] ?? inDays[2]);
+        out.expiry = addDays(asOf, out.expiryInDays);
+      }
     }
     if (out.value === undefined && VALUE_LABEL.test(line)) {
-      const amounts = amountsIn(line);
-      const near = amounts.length ? amounts : amountsIn(lines[i + 1] || '');
-      if (near.length) out.value = near[0];
-      else {
-        // "Value: 1000" with no currency sign
-        const bare = afterLabel(lines, i, VALUE_LABEL).match(/^([\d,]+(?:\.\d{1,2})?)\b/);
-        if (bare) {
-          const n = parseFloat(bare[1].replace(/,/g, ''));
-          if (n > 0 && n < 10_000_000) out.value = n;
-        }
-      }
+      const value = valueNear(lines, i);
+      if (value !== undefined) out.value = value;
     }
   }
 
   const all = lines.join('\n');
 
   // No label: the longest 12–19 digit run that isn't the PIN or part of a date is the card number.
-  if (!out.cardNumber) {
-    const runs = (all.match(/\d[\d -]{10,24}\d/g) || [])
-      .map(r => r.replace(/[ -]/g, ''))
-      .filter(r => r.length >= 12 && r.length <= 19 && r !== out.pin)
-      .sort((a, b) => b.length - a.length);
-    if (runs[0]) out.cardNumber = runs[0];
+  if (!out.cardNumber && !out.cardNumberCut) {
+    const runs = lines.flatMap(line => [...line.matchAll(/\d[\d -]{10,24}\d/g)].map(m => ({
+      digits: m[0].replace(/[ -]/g, ''),
+      cut: looksCut(line.slice(m.index ?? 0)),
+    })))
+      .filter(r => r.digits.length >= 12 && r.digits.length <= 19 && r.digits !== out.pin)
+      .sort((a, b) => b.digits.length - a.digits.length);
+    if (runs[0]?.cut) out.cardNumberCut = true;
+    else if (runs[0]) out.cardNumber = runs[0].digits;
   }
 
   if (out.value === undefined) {
@@ -197,11 +285,19 @@ export const parseVoucherText = (rawLines: string[]): VoucherFields => {
 
   // No label: a card names one date at most besides the issue date, and the expiry is the later one.
   if (!out.expiry) {
-    const dates = findDates(all).sort();
+    const dates = findDates(all).filter(future).sort();
     if (dates.length) out.expiry = dates[dates.length - 1];
   }
 
-  const brand = brandFrom(lines);
+  if (!out.expiry) {
+    const inDays = all.match(EXPIRES_IN_DAYS);
+    if (inDays) {
+      out.expiryInDays = +(inDays[1] ?? inDays[2]);
+      out.expiry = addDays(asOf, out.expiryInDays);
+    }
+  }
+
+  const brand = brandFrom(lines, fromScreenshot);
   if (brand) out.brand = brand;
 
   return out;
@@ -215,7 +311,7 @@ const cleanCode = (v: unknown, min: number, max: number): string | undefined => 
   return /^[A-Z0-9]+$/.test(code) && code.length >= min && code.length <= max ? code : undefined;
 };
 
-export const cleanGeminiVoucher = (raw: unknown): VoucherFields => {
+export const cleanGeminiVoucher = (raw: unknown, { asOf = localIso(new Date()) }: ReadOptions = {}): VoucherFields => {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const out: VoucherFields = {};
   if (typeof r.brand === 'string') {
@@ -223,29 +319,40 @@ export const cleanGeminiVoucher = (raw: unknown): VoucherFields => {
     if (brand.length >= 2 && brand.length <= 30) out.brand = brand;
   }
   const cardNumber = cleanCode(r.cardNumber, 8, 25);
-  if (cardNumber) out.cardNumber = cardNumber;
+  if (r.cardNumberTruncated === true) out.cardNumberCut = true;
+  else if (cardNumber) out.cardNumber = cardNumber;
   const pin = cleanCode(r.pin, 4, 10);
   if (pin) out.pin = pin;
   const value = typeof r.value === 'number' ? r.value : parseFloat(String(r.value ?? '').replace(/[₹,\s]|rs\.?|inr/gi, ''));
   if (isFinite(value) && value > 0 && value < 10_000_000) out.value = Math.round(value * 100) / 100;
-  if (typeof r.expiry === 'string') {
+  const inDays = typeof r.expiresInDays === 'number' ? Math.round(r.expiresInDays) : NaN;
+  if (inDays > 0 && inDays < 3660) {
+    out.expiryInDays = inDays;
+    out.expiry = addDays(asOf, inDays);
+  } else if (typeof r.expiry === 'string') {
     // Asked for YYYY-MM-DD; run it through the same date reader so a slip in format still lands right.
     const [d] = findDates(r.expiry.trim());
-    if (d) out.expiry = d;
+    if (d && d >= asOf) out.expiry = d;
   }
   return out;
 };
 
-/** Gemini's reading laid over the phone's: its fields win, its blanks don't erase. `corrected` names
+/** Gemini's reading laid over the phone's: its fields win, its blanks don't erase. `marks` names
  *  the fields it changed or added, so the form can ask the user to look at those. */
-export const mergeVoucherReadings = (onDevice: VoucherFields, gemini: VoucherFields): { fields: VoucherFields; corrected: VoucherField[] } => {
+export const mergeVoucherReadings = (onDevice: VoucherFields, gemini: VoucherFields): { fields: VoucherFields; marks: Partial<Record<VoucherField, ScanMark>> } => {
   const fields: VoucherFields = { ...onDevice };
-  const corrected: VoucherField[] = [];
-  for (const key of Object.keys(gemini) as VoucherField[]) {
+  const marks: Partial<Record<VoucherField, ScanMark>> = {};
+  for (const key of VOUCHER_FIELDS) {
     const next = gemini[key];
     if (next === undefined || next === onDevice[key]) continue;
     (fields as Record<string, unknown>)[key] = next;
-    corrected.push(key);
+    marks[key] = onDevice[key] === undefined ? 'added' : 'corrected';
   }
-  return { fields, corrected };
+  if (gemini.expiry !== undefined) fields.expiryInDays = gemini.expiryInDays;
+  if (onDevice.cardNumberCut || gemini.cardNumberCut) {
+    fields.cardNumberCut = true;
+    delete fields.cardNumber;
+    delete marks.cardNumber;
+  }
+  return { fields, marks };
 };

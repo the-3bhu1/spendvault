@@ -81,6 +81,16 @@ class CardScanPlugin : Plugin() {
      * separate blocks; rejoining them by row puts each label back beside its value.
      */
     @PluginMethod
+    fun debugLog(call: PluginCall) {
+        val debuggable = (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        if (debuggable) {
+            val message = call.getString("message").orEmpty()
+            message.chunked(3000).forEach { android.util.Log.d("SpendVaultOcr", it) }
+        }
+        call.resolve()
+    }
+
+    @PluginMethod
     fun recognizeImage(call: PluginCall) {
         val b64 = call.getString("base64")
         if (b64.isNullOrEmpty()) { call.reject("No image", "UNAVAILABLE"); return }
@@ -108,8 +118,19 @@ class CardScanPlugin : Plugin() {
                     if (row != null && rowCenter != null && abs(p.centerY - rowCenter) < p.height * 0.5f) row.add(p)
                     else rows.add(mutableListOf(p))
                 }
+                val debuggable = (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+                if (debuggable) {
+                    android.util.Log.d("SpendVaultOcr", "image ${bitmap.width}x${bitmap.height}, ${pieces.size} pieces, ${rows.size} rows")
+                    pieces.forEachIndexed { i, p ->
+                        android.util.Log.d("SpendVaultOcr", "piece $i y=${p.centerY.toInt()} x=${p.left} h=${p.height}: ${p.text}")
+                    }
+                }
                 val lines = JSArray()
-                rows.forEach { row -> lines.put(row.sortedBy { it.left }.joinToString(" ") { it.text }) }
+                rows.forEachIndexed { i, row ->
+                    val joined = row.sortedBy { it.left }.joinToString(" ") { it.text }
+                    if (debuggable) android.util.Log.d("SpendVaultOcr", "row $i: $joined")
+                    lines.put(joined)
+                }
                 val ret = JSObject()
                 ret.put("lines", lines)
                 call.resolve(ret)

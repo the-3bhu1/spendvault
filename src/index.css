@@ -839,6 +839,15 @@ h3 {
   top: 0.0875em;
 }
 
+.scan-tag-text {
+  position: relative;
+  top: -0.05em;
+}
+
+.input-group label .scan-tag-text {
+  top: 0.0875em;
+}
+
 .btn:active {
   transform: translate(4px, 4px) !important;
   box-shadow: 0px 0px 0 #000 !important;

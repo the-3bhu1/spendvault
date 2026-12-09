@@ -7,6 +7,7 @@ interface CardScanPlugin {
   isAvailable(): Promise<{ supported: boolean }>;
   scan(): Promise<ScannedCard>;
   recognizeImage(o: { base64: string }): Promise<{ lines: string[] }>;
+  debugLog(o: { message: string }): Promise<void>;
 }
 
 const CardScan = registerPlugin<CardScanPlugin>('CardScan');
@@ -42,8 +43,16 @@ export const scanCardWithCamera = async (): Promise<ScannedCard | null> => {
  * On-device only; null off Android (the browser during development) or if recognition fails, and
  * the caller then goes straight to Gemini or to typing.
  */
+export const canRecognizeTextOnDevice = (): boolean => Capacitor.getPlatform() === 'android';
+
+export const scanDebugLog = (label: string, value: unknown): void => {
+  if (!canRecognizeTextOnDevice()) return;
+  const message = `${label}: ${typeof value === 'string' ? value : JSON.stringify(value)}`;
+  CardScan.debugLog({ message }).catch(() => {});
+};
+
 export const recognizeVoucherText = async (base64: string): Promise<string[] | null> => {
-  if (Capacitor.getPlatform() !== 'android') return null;
+  if (!canRecognizeTextOnDevice()) return null;
   try {
     return (await CardScan.recognizeImage({ base64 })).lines;
   } catch {
