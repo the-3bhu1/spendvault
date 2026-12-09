@@ -128,6 +128,7 @@ object SmsParser {
             .lowercase(Locale.ROOT)
             .replace("₹", "rs")
             .replace("inr", "rs")
+            .replace(Regex("""(?<=\d),(?!(?:\d{2},)*\d{3}(?!\d))(?=\d)"""), " ")
             .replace(",", "")
             .trim()
 
@@ -192,7 +193,17 @@ object SmsParser {
         }
     }
 
-    private fun extractMerchant(text: String, original: String): String? {
+    private val footerMarkers = listOf(
+        "if not done by you", "if not you", "not you?", "helpline", "forward this sms", "sms block"
+    )
+
+    private fun withoutFooter(text: String): String {
+        val cut = footerMarkers.map { text.indexOf(it) }.filter { it >= 0 }.minOrNull() ?: return text
+        return text.substring(0, cut)
+    }
+
+    private fun extractMerchant(fullText: String, original: String): String? {
+        val text = withoutFooter(fullText)
         // Special Case: Axis Bank puts the merchant right after the transaction time, "... on
         // 28-11-26 21:12:34 IST at MURALI." (older messages put it on its own line, without the
         // "at"). Anchored on the time itself, not on any "ist": a bare indexOf found it inside
@@ -246,6 +257,7 @@ object SmsParser {
             val ignorePrefixes = listOf("your account", "my account", "self account", "a/c", "acc", "xxxx", "your hdfc bank", "your bank", "your axis bank")
             if (ignorePrefixes.any { merchant.lowercase().startsWith(it) }) continue
             if (merchant.contains("a/c")) continue
+            if (Regex("""^ac\s*[x*]*\d""").containsMatchIn(merchant)) continue
 
             // Post-processing: Remove trailing segments. " from " ends the payee in "paid to
             // NETFLIX.COM from Kotak Bank Card 5678"; the balance clauses end it in "at

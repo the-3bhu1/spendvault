@@ -1,7 +1,9 @@
 package com.spendvault.app
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
+import java.util.Calendar
 
 // Bank SMS layouts, with made-up card digits, merchants and amounts.
 class SmsParserTest {
@@ -56,5 +58,69 @@ class SmsParserTest {
                 "Avl limit: INR 5000. Not you? SMS BLOCK 1111 to +919951860002."
         )
         assertEquals("NETFLIX.COM", tx.merchant)
+    }
+
+    private val pnbCardDebit =
+        "Ac XX1111 Debited by INR 1.00,09-12-2026 10:59:32 RRN-600000000001 thru Debitcard XXXX2222." +
+            "Aval Bal INR 46.00 CR.Helpline 18001800/18002021. If not done by you, pl. forward this SMS " +
+            "from registered mobile to 9000000000 to report unauthorized txn & block debit card." +
+            "Download PNB One App for better experience-PNB"
+
+    @Test
+    fun pnbSafetyFooterIsNeverTheMerchant() {
+        val tx = parse(pnbCardDebit, sender = "JD-PNBSMS")
+        assertNull(tx.merchant)
+        assertEquals(1.0, tx.amount, 0.001)
+        assertEquals("debit", tx.type)
+    }
+
+    @Test
+    fun pnbDateRightAfterTheAmountIsRead() {
+        val cal = Calendar.getInstance().apply { timeInMillis = parse(pnbCardDebit, sender = "JD-PNBSMS").timestamp }
+        assertEquals(2026, cal.get(Calendar.YEAR))
+        assertEquals(Calendar.DECEMBER, cal.get(Calendar.MONTH))
+        assertEquals(9, cal.get(Calendar.DAY_OF_MONTH))
+        assertEquals(10, cal.get(Calendar.HOUR_OF_DAY))
+        assertEquals(59, cal.get(Calendar.MINUTE))
+    }
+
+    @Test
+    fun aWholeAmountFollowedByACommaAndTheDateKeepsItsOwnDigits() {
+        val tx = parse(pnbCardDebit.replace("INR 1.00,", "INR 100,"), sender = "JD-PNBSMS")
+        assertEquals(100.0, tx.amount, 0.001)
+    }
+
+    @Test
+    fun thousandsSeparatorsStillDrop() {
+        assertEquals(100000.0, parse("Spent INR 1,00,000.00 using Axis Bank Card no. XX1111 on 01-12-26 10:00:00 IST at CROMA.").amount, 0.001)
+        assertEquals(66452.92, parse("Spent INR 66,452.92 using Axis Bank Card no. XX1111 on 01-12-26 10:00:00 IST at CROMA.").amount, 0.001)
+    }
+
+    @Test
+    fun aMerchantBeforeTheFooterIsStillFound() {
+        val tx = parse(
+            "Ac XX1111 debited by Rs.250.00 at AMAZON PAY on 05-12-26. If not done by you, forward this SMS to 9000000000",
+            sender = "JD-PNBSMS",
+        )
+        assertEquals("AMAZON PAY", tx.merchant)
+    }
+
+    @Test
+    fun aMaskedAcNumberAfterFromIsNotTheMerchant() {
+        val tx = parse("Rs.250.00 debited from Ac XX1111 at AMAZON PAY on 05-12-26.", sender = "JD-PNBSMS")
+        assertEquals("AMAZON PAY", tx.merchant)
+        assertEquals("1111", tx.sourceIdentifier)
+    }
+
+    @Test
+    fun aMaskedAcNumberWithoutXsIsNotTheMerchantEither() {
+        val tx = parse("INR 500 debited from AC 1111 to swiggy@upi on 05-12-26.", sender = "JD-PNBSMS")
+        assertEquals("swiggy@upi", tx.merchant)
+    }
+
+    @Test
+    fun aMerchantNamedAcStillReads() {
+        val tx = parse("Spent INR 999 using Axis Bank Credit Card no. XX1111 on 01-12-26 10:00:00 IST at AC Market.")
+        assertEquals("AC Market", tx.merchant)
     }
 }
