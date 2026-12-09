@@ -1,14 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
 
 /** Up to `limit` descriptions from `pool` containing what's typed, case-insensitively — nothing until
- *  two characters are in, and never the exact text already typed. `pool` is de-duplicated here in
- *  its own order, so the caller decides which descriptions rank first. */
-export function matchDescriptions(pool: string[], typed: string, limit = 5): string[] {
+ *  two characters are in. Ranked: the typed text itself (any case), then those starting with it, then
+ *  those with a word starting with it, then the rest; within a rank, `pool` order, so the caller
+ *  decides which descriptions come first. The typed text itself is left out unless `keepTyped`: only
+ *  a picker that fills more than the text has a use for it. */
+export function matchDescriptions(pool: string[], typed: string, { limit = 5, keepTyped = false } = {}): string[] {
   const q = typed.trim().toLowerCase();
   if (q.length < 2) return [];
+  const wordStart = new RegExp(`(?:^|[^a-z0-9])${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`);
+  const rank = (d: string) => {
+    const lower = d.trim().toLowerCase();
+    if (lower === q) return 0;
+    if (lower.startsWith(q)) return 1;
+    return wordStart.test(lower) ? 2 : 3;
+  };
   return Array.from(new Set(pool))
-    .filter(d => d.toLowerCase().includes(q) && d.toLowerCase() !== typed.toLowerCase())
-    .slice(0, limit);
+    .filter(d => d.toLowerCase().includes(q) && (keepTyped || d.trim().toLowerCase() !== q))
+    .map((d, i) => ({ d, r: rank(d), i }))
+    .sort((a, b) => a.r - b.r || a.i - b.i)
+    .slice(0, limit)
+    .map(x => x.d);
 }
 
 /** The dropdown under a description input. Its parent must be `position: relative`. mousedown is
