@@ -172,6 +172,9 @@ Actions (each account is a card on the Accounts tab):
 - View saved card details: the "Card" button flips the card to reveal number/expiry/CVV; tap a field to
   copy it. A Share button on that view copies the full details (card name, cardholder, number, expiry,
   CVV) to the clipboard AND opens the OS share sheet, so they can be sent to any app.
+- Screenshots: on Android, the card details view, the bank Details sheet and the card scanner can't
+  be screenshotted or screen-recorded, and show blank in the recent-apps switcher, so the numbers
+  don't end up in the photo gallery. Use the copy or Share buttons instead.
 - Save or change card details: in the account's add/edit form, the "Card Details (Optional)" block —
   "+" to start, pencil to edit, ✓ to save, trash to remove. It holds cardholder name, card number,
   expiry, CVV, network (Visa/Mastercard/RuPay/Amex/Diners) and issuing bank. Typing moves on by
