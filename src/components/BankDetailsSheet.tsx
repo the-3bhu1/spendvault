@@ -7,10 +7,12 @@ import type { Account } from '../types';
 import { copyToClipboard, showToast } from './ViewCardOverlay';
 import { DetailRow, inFours } from './DetailRow';
 import { bankShareText } from '../services/bankDetails';
+import { useSecureScreen } from '../hooks/useSecureScreen';
 
 /** A bank account's saved details, each copyable, with the MPIN behind an eye. "Share details" sends
  *  only what a payer needs: the name, account number and IFSC. */
 export function BankDetailsSheet({ account, profileName, onClose }: { account: Account; profileName?: string; onClose: () => void }) {
+  useSecureScreen();
   const sharingRef = useRef(false);
   const bd = account.bankDetails || {};
   const shareText = bankShareText(account, profileName);

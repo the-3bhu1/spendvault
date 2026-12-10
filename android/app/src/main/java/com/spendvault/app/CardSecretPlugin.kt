@@ -3,6 +3,7 @@ package com.spendvault.app
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import android.view.WindowManager
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
@@ -67,6 +68,17 @@ class CardSecretPlugin : Plugin() {
         } catch (e: Exception) {
             // A different device's key (restored backup) or a wiped Keystore: unrecoverable.
             call.reject("decrypt failed", "UNREADABLE")
+        }
+    }
+
+    @PluginMethod
+    fun setSecureScreen(call: PluginCall) {
+        val secure = call.getBoolean("secure", false) == true
+        val host = activity ?: return call.resolve()
+        host.runOnUiThread {
+            if (secure) host.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            else host.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            call.resolve()
         }
     }
 

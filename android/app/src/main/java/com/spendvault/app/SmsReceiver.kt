@@ -22,7 +22,7 @@ class SmsReceiver : BroadcastReceiver() {
 
         if (action == Telephony.Sms.Intents.SMS_RECEIVED_ACTION || isTest) {
             if (!SmsReaderPlugin.isSmsLoggingEnabled(context)) {
-                Log.d("SmsReceiver", "Auto-Log SMS is disabled. Ignoring incoming SMS.")
+                logDebug("SmsReceiver", "Auto-Log SMS is disabled. Ignoring incoming SMS.")
                 return
             }
 
@@ -45,7 +45,7 @@ class SmsReceiver : BroadcastReceiver() {
             if (body.isEmpty()) return
             // Never the body: logcat is readable over adb and in bug reports, and these messages
             // carry balances, card digits and OTPs.
-            Log.d("SmsReceiver", "Processing an incoming SMS")
+            logDebug("SmsReceiver", "Processing an incoming SMS")
 
             try {
                 val transaction = SmsParser.parse(body, sender)

@@ -80,8 +80,8 @@ export async function reviewGiftCardWithGemini(
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
         const res = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${getGeminiModel()}:generateContent?key=${key}`,
-          { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: controller.signal },
+          `https://generativelanguage.googleapis.com/v1beta/models/${getGeminiModel()}:generateContent`,
+          { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body), signal: controller.signal },
         );
         j = await res.json().catch(() => null);
       } catch {

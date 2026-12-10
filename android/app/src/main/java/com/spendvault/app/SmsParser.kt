@@ -134,27 +134,27 @@ object SmsParser {
 
         // 3. Amount Extraction
         val amount = extractAmount(normalized)
-        android.util.Log.d("SmsParser", "Extracted Amount: $amount")
+        logDebug("SmsParser", "Extracted Amount: $amount")
         if (amount == null) return null
 
         // 4. Type Detection
         val type = detectType(normalized)
-        android.util.Log.d("SmsParser", "Detected Type: $type")
+        logDebug("SmsParser", "Detected Type: $type")
 
         // 5. Merchant Extraction
         var merchant = extractMerchant(normalized, message)
         if (merchant == null && normalized.contains("salary")) {
             merchant = "Salary"
         }
-        android.util.Log.d("SmsParser", "Extracted Merchant: $merchant")
+        logDebug("SmsParser", "Extracted Merchant: $merchant")
 
         // 6. Source Extraction
         val source = extractSource(normalized) ?: sender
-        android.util.Log.d("SmsParser", "Extracted Source: $source")
+        logDebug("SmsParser", "Extracted Source: $source")
 
         // 6b. Source Identifier (Last 4 digits)
         val sourceIdentifier = extractSourceIdentifier(normalized)
-        android.util.Log.d("SmsParser", "Extracted ID: $sourceIdentifier")
+        logDebug("SmsParser", "Extracted ID: $sourceIdentifier")
 
         // 7. Date/Timestamp Extraction
         val timestamp = extractTimestamp(normalized)

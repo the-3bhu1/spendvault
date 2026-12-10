@@ -16,6 +16,7 @@ import type { Account } from '../types';
 interface CardSecretPlugin {
   encrypt(o: { plaintext: string }): Promise<{ ciphertext: string }>;
   decrypt(o: { ciphertext: string }): Promise<{ plaintext: string }>;
+  setSecureScreen(o: { secure: boolean }): Promise<void>;
 }
 
 const CardSecret = registerPlugin<CardSecretPlugin>('CardSecret');
@@ -24,6 +25,19 @@ const NATIVE = 'a1:';
 const WEB = 'w1:';
 
 const onAndroid = () => Capacitor.getPlatform() === 'android';
+
+let secureScreenHolds = 0;
+
+export const holdSecureScreen = (): (() => void) => {
+  if (!onAndroid()) return () => {};
+  if (secureScreenHolds++ === 0) CardSecret.setSecureScreen({ secure: true }).catch(() => {});
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    if (--secureScreenHolds === 0) CardSecret.setSecureScreen({ secure: false }).catch(() => {});
+  };
+};
 
 // ---- browser fallback --------------------------------------------------------------------------
 

@@ -13,6 +13,7 @@ import { LogoAvatar, type LogoStatus } from './LogoAvatar';
 import { cacheLogoImage, getCardCoBrandLogoUrl, getCardCoBrandDomain, LOGOS_UPDATED_EVENT } from '../services/LogoService';
 import { cardWordmarkDomain, cardWordmarkImage, ensureBrandAssets, wordmarkThemeForInk } from '../services/BrandmarkService';
 import { opaqueBounds } from '../utils/opaqueBounds';
+import { useSecureScreen } from '../hooks/useSecureScreen';
 
 /** The co-brand's own logo on the back of a card that has no hand-drawn mark for it — Flipkart,
  *  Amazon, Marriott, IndiGo… — in the spot the super.money and Swiggy marks take. The same logo the
@@ -449,6 +450,7 @@ export function FlippableCard({ account, style, children }: { account: Account; 
 }
 
 export function ViewCardOverlay({ account, onClose }: ViewCardOverlayProps) {
+  useSecureScreen();
   // Guards against a double-tap / synthetic touch+click firing the share sheet twice.
   const sharingRef = useRef(false);
 

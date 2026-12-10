@@ -1109,7 +1109,8 @@ on-device parser read. A number match still wins over its account pick: when an 
 digits of a card or account ("A/c XX6789", "card ending 5678"), the account whose saved card number
 or saved bank account number (Bank Details) ends in those digits is picked; if two do, the bank
 named in the SMS decides. Save a bank account's number in its Bank Details for its SMS to land on it. For this, your account
-names and types go with the SMS (never balances or card numbers). With the filter off, the
+names and types go with the SMS (never saved balances or card numbers). The SMS itself goes as the
+bank wrote it, masked digits and any balance it mentions included. With the filter off, the
 on-device parser fills the form on its own. New SMS appear as a preview queue to confirm before adding, and they
 arrive whether the app is open or closed — with the app on screen the pending card appears live.
 While the AI filter is deciding (a couple of seconds) the Ledger shows one card for the whole batch —
@@ -1269,7 +1270,8 @@ have, shows the shares held on the note's date, the cost basis, what you receive
 and won't log more shares than you held. Buys on the same note count towards what a sell can take. This needs
 the Gemini key. It's opt-in (Settings → AI Features), and the first time you open it you must tap
 "Enable & continue" to consent. It sends a summary of your finances plus your question to Gemini to
-answer; card numbers, CVVs and the PIN are never sent.
+answer; card numbers, CVVs and the PIN are never sent. An attached contract note goes to Gemini
+whole, including the name, PAN and address printed on it.
 - Report an answer: every answer has a small "Report" link under it. It opens your email app with a
   report to the developer, prefilled with the question and the answer — edit it, say what was wrong
   (offensive, harmful or inaccurate), and send. Nothing is sent until you send that email.

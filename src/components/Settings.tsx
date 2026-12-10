@@ -2371,7 +2371,8 @@ export default function Settings() {
             <span className="text-xs text-muted">
               An in-app assistant that answers questions about your finances and how SpendVault works. When on, a
               summary of your accounts and transactions (plus the question) is sent to Gemini to answer. Card numbers,
-              CVVs, bank account numbers, MPINs and your PIN are never sent. Requires the key above.
+              CVVs, bank account numbers, MPINs and your PIN are never sent. A contract note you attach is sent
+              whole, including the name, PAN and address printed on it. Requires the key above.
             </span>
             <div className="flex justify-between row-with-action align-center">
               <span className="text-sm font-bold">{data.user?.aiAssistant ? 'Enabled' : 'Disabled'}</span>
@@ -2417,7 +2418,7 @@ export default function Settings() {
             <div className="card flex-col gap-3" style={{ padding: '1rem' }}>
               <SettingsCardHeader icon={Sparkles} title="Smarter SMS Filter" level="h3" size={20} marginBottom="0.5rem" />
               <span className="text-xs text-muted">
-                When on, bank SMS that pass the on-device keyword detection are sent to Gemini to confirm they're real transactions before logging — dropping EMI offers, promos, and reward-point "credits". The same check also reads the SMS to fill in the vendor, amount and type correctly, and picks which of your accounts it's about: for that, your account names and types are sent with it (never balances, card numbers or account numbers). OTPs and personal SMS are excluded on-device and never sent. Requires the key above.
+                When on, bank SMS that pass the on-device keyword detection are sent to Gemini to confirm they're real transactions before logging — dropping EMI offers, promos, and reward-point "credits". The same check also reads the SMS to fill in the vendor, amount and type correctly, and picks which of your accounts it's about: for that, your account names and types are sent with it (never your saved balances, card numbers or account numbers). The SMS goes as the bank wrote it, so the masked card or account digits and any balance it mentions go too. OTPs and personal SMS are excluded on-device and never sent. Requires the key above.
               </span>
               <div className="flex justify-between row-with-action align-center">
                 <span className="text-sm font-bold">{smsFilterOn ? 'Enabled' : 'Disabled'}</span>
@@ -2523,7 +2524,7 @@ export default function Settings() {
             <SettingsCardHeader icon={ImageIcon} title="Investment Logos" level="h3" size={20} marginBottom="0.5rem" />
             <span className="text-xs text-muted">
               Shows real brand logos for your mutual funds and stocks. Works out of the box using public favicons — no setup needed. For sharper, higher-resolution logos (and better coverage for individual stocks), add a free logo.dev publishable token — get one at{' '}
-              <a href="https://www.logo.dev" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)', fontWeight: 600, textDecoration: 'underline' }}>logo.dev</a>. Stocks the registry doesn't recognise are resolved once via your Gemini key (if set, see Commodity AI) and cached. Holdings with no match keep the colored-initials avatar.
+              <a href="https://www.logo.dev" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)', fontWeight: 600, textDecoration: 'underline' }}>logo.dev</a>. Stocks, and bank or wallet accounts, that the registry doesn't recognise are resolved once via your Gemini key (if set, see Commodity AI): only the holding's or account's name is sent, and the answer is cached. Logos are then fetched from Google's favicon service or logo.dev by the brand's web address. Holdings with no match keep the colored-initials avatar.
             </span>
             <div className="input-group" style={{ marginBottom: 0 }}>
               <label>logo.dev Token {logoTokenSaved && <span style={{ color: 'var(--success)' }}>· saved</span>}</label>

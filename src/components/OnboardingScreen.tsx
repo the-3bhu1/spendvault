@@ -41,12 +41,13 @@ export default function OnboardingScreen() {
      as the [] effect did, and leaves no moment where the key is ''. */
   const [recoveryKey] = useState(() => {
     const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-    let result = '';
-    for (let i = 0; i < 16; i++) {
-      if (i > 0 && i % 4 === 0) result += '-';
-      result += chars.charAt(Math.floor(Math.random() * chars.length));
+    const picks: string[] = [];
+    while (picks.length < 16) {
+      for (const b of crypto.getRandomValues(new Uint8Array(16))) {
+        if (b < 252 && picks.length < 16) picks.push(chars[b % chars.length]);
+      }
     }
-    return result;
+    return picks.join('').match(/.{4}/g)!.join('-');
   });
   const [hasSavedKey, setHasSavedKey] = useState(false);
   const [copied, setCopied] = useState(false);
