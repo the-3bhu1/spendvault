@@ -29,3 +29,5 @@ android/app/build
 .DS_Store
 Thumbs.db
 desktop.ini
+*.log
+.claude
