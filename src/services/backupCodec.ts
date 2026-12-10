@@ -126,14 +126,18 @@ const REVERSE_MAP: Record<string, string> = Object.fromEntries(
 // share or payment onto a person who doesn't exist.
 const NAME_KEYED_FIELDS = new Set(['shares', 'paidAmounts']);
 
+const UNSAFE_KEYS = new Set(['__proto__']);
+const hasOwn = (map: Record<string, string>, key: string) => Object.prototype.hasOwnProperty.call(map, key);
+
 // Recursively rename keys to their short codes (unmapped keys keep their full name).
 export const minifyPayload = (obj: any): any => {
   if (typeof obj === 'string') return obj.trim();
   if (Array.isArray(obj)) return obj.map(minifyPayload);
   if (obj !== null && typeof obj === 'object') {
     const minified: any = {};
-    for (const key in obj) {
-      const newKey = KEY_MAP[key] || key;
+    for (const key of Object.keys(obj)) {
+      if (UNSAFE_KEYS.has(key)) continue;
+      const newKey = hasOwn(KEY_MAP, key) ? KEY_MAP[key] : key;
       minified[newKey] = NAME_KEYED_FIELDS.has(key) ? obj[key] : minifyPayload(obj[key]);
     }
     return minified;
@@ -147,8 +151,9 @@ export const expandPayload = (obj: any): any => {
   if (Array.isArray(obj)) return obj.map(expandPayload);
   if (obj !== null && typeof obj === 'object') {
     const expanded: any = {};
-    for (const key in obj) {
-      const originalKey = REVERSE_MAP[key] || key;
+    for (const key of Object.keys(obj)) {
+      if (UNSAFE_KEYS.has(key)) continue;
+      const originalKey = hasOwn(REVERSE_MAP, key) ? REVERSE_MAP[key] : key;
       expanded[originalKey] = NAME_KEYED_FIELDS.has(originalKey) ? obj[key] : expandPayload(obj[key]);
     }
     return expanded;

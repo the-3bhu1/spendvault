@@ -17,6 +17,11 @@ import {
 import { getGeminiUsageToday, testGeminiKey } from '../services/GeminiService';
 import { invalidateCommodityCache } from '../services/MarketDataService';
 import { minifyPayload, expandPayload } from '../services/backupCodec';
+import { hashPin, sha256Hex, verifyPin } from '../services/pinHash';
+import { clearPinFailures, formatLockWait, pinLockRemainingMs, recordPinFailure } from '../services/pinLockout';
+import { decryptBackupCode, decryptBackupFile, describeDecryptError, encryptBackupCode, encryptBackupFile, isEncryptedBackupCode, isEncryptedBackupFile } from '../services/backupCrypto';
+import { LOCK_DROPPED_MESSAGE, MAX_BACKUP_BYTES, prepareRestore, validateBackup } from '../services/backupRestore';
+import { encryptBackupRequest, unlockBackupRequest, usePassphrasePrompt } from '../hooks/usePassphrasePrompt';
 import { stripCardSecrets } from '../services/cardSecrets';
 import { hasGiftCardGeminiConsent, setGiftCardGeminiConsent, clearGiftCardGeminiConsent } from '../services/GiftCardScanService';
 import { APP_VERSION, PRIVACY_POLICY_URL, SUPPORT_EMAIL } from '../utils';
@@ -263,20 +268,31 @@ export default function Settings() {
   const touchStart = useRef({ x: 0, y: 0 });
 
 
-  const hashString = async (str: string) => {
-    const encoder = new TextEncoder();
-    const data = encoder.encode(str);
-    const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-    const hashArray = Array.from(new Uint8Array(hashBuffer));
-    return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+  const checkCurrentPin = async (entered: string): Promise<'ok' | 'wrong' | 'locked'> => {
+    const wait = pinLockRemainingMs();
+    if (wait) {
+      showAlert(`Too many wrong PINs. Try again in ${formatLockWait(wait)}.`, 'Locked');
+      return 'locked';
+    }
+    if (await verifyPin(entered, data.user?.pinHash)) {
+      clearPinFailures();
+      return 'ok';
+    }
+    const lockMs = recordPinFailure();
+    if (lockMs) {
+      showAlert(`Too many wrong PINs. Try again in ${formatLockWait(lockMs)}.`, 'Locked');
+      return 'locked';
+    }
+    return 'wrong';
   };
 
   const handleUpdateProfile = async () => {
     if (profileForm.pin) {
       if (!isOldPinVerified) {
         if (data.user?.pinHash) {
-          const legacyHash = await hashString(profileForm.oldPin);
-          if (legacyHash !== data.user.pinHash) {
+          const current = await checkCurrentPin(profileForm.oldPin);
+          if (current === 'locked') return;
+          if (current === 'wrong') {
             showAlert("Current PIN is incorrect.", "Error");
             return;
           }
@@ -305,7 +321,7 @@ export default function Settings() {
       }
     }
 
-    const hashedPin = profileForm.pin ? await hashString(profileForm.pin) : data.user?.pinHash;
+    const hashedPin = profileForm.pin ? await hashPin(profileForm.pin) : data.user?.pinHash;
     const updatedUser = {
       ...data.user!,
       name: profileForm.name.trim(),
@@ -402,8 +418,8 @@ export default function Settings() {
       return;
     }
 
-    const keyHash = await hashString(generatedKey);
-    const pinHash = await hashString(profileForm.pin);
+    const keyHash = await sha256Hex(generatedKey);
+    const pinHash = await hashPin(profileForm.pin);
 
     updateUser({
       ...data.user!,
@@ -466,7 +482,9 @@ export default function Settings() {
     if (!data.user?.pinHash) return;
     let authorized = isOldPinVerified;
     if (!authorized && profileForm.oldPin.length === 4) {
-      authorized = (await hashString(profileForm.oldPin)) === data.user.pinHash;
+      const current = await checkCurrentPin(profileForm.oldPin);
+      if (current === 'locked') return;
+      authorized = current === 'ok';
     }
     if (authorized) {
       confirmRemovePin();
@@ -780,7 +798,8 @@ export default function Settings() {
   // identically: 'saved' means a file was written to the device, 'shared' means it was only handed
   // to the OS share sheet. Sharing writes nothing the user can go and find — see exportBackup.
   const [exportStatus, setExportStatus] = useState<{ fileName: string; sizeKb: string; mode: 'saved' | 'shared'; fellBackToShare?: boolean } | null>(null);
-  const [importPreview, setImportPreview] = useState<{ txCount: number; accountCount: number; sizeKb: string; raw: string } | null>(null);
+  const [importPreview, setImportPreview] = useState<{ txCount: number; accountCount: number; sizeKb: string; raw: string; encrypted: boolean } | null>(null);
+  const { askPassphrase, passphraseDialog } = usePassphrasePrompt();
   const [importError, setImportError] = useState<string | null>(null);
   /* One collapse flag PER SCREEN. Export's "Advanced (Clipboard)" and Import's "Advanced (Paste
    * Code)" are different panels on different sub-views, and they shared a single flag: opening the
@@ -942,35 +961,30 @@ export default function Settings() {
     theme: data.theme,
   });
 
-  const validateBackup = (parsed: any): string | null => {
-    if (typeof parsed !== 'object' || parsed === null) return 'File is not a valid JSON object.';
-    if (!Array.isArray(parsed.accounts)) return 'Missing or invalid \'accounts\' field.';
-    if (!Array.isArray(parsed.transactions)) return 'Missing or invalid \'transactions\' field.';
-    if (parsed.version !== undefined && typeof parsed.version !== 'number') return 'Invalid version field.';
-    for (const tx of parsed.transactions) {
-      if (!tx.id || typeof tx.amount !== 'number' || !tx.date || !tx.type) {
-        return 'One or more transactions have missing required fields (id, amount, date, type).';
-      }
-    }
-    return null;
-  };
-
   // On Android we NEVER write to Directory.External (requires WRITE_EXTERNAL_STORAGE,
   // blocked by scoped storage on Android 10+). Instead we write to Directory.Cache
   // (no permissions needed) and open the OS Share sheet so the user can save to
   // Downloads, Google Drive, WhatsApp, etc. Web uses a plain <a download> trigger.
   const buildFileAndShare = async () => {
     const payload = buildExportPayload();
-    const json = JSON.stringify(payload, null, 2);
+    const plain = JSON.stringify(payload, null, 2);
+    const sealed = { json: '' };
+    const completed = await askPassphrase(encryptBackupRequest(async passphrase => {
+      sealed.json = await encryptBackupFile(plain, passphrase);
+      return null;
+    }));
+    if (!completed) return null;
     const today = format(new Date(), 'yyyy-MM-dd');
     const fileName = `spendvault_backup_${today}.json`;
-    const sizeKb = (new Blob([json]).size / 1024).toFixed(1);
-    return { json, fileName, sizeKb };
+    const sizeKb = (new Blob([sealed.json]).size / 1024).toFixed(1);
+    return { json: sealed.json, fileName, sizeKb };
   };
 
   const exportBackup = async (isSharing: boolean = false) => {
     try {
-      const { json, fileName, sizeKb } = await buildFileAndShare();
+      const built = await buildFileAndShare();
+      if (!built) return;
+      const { json, fileName, sizeKb } = built;
       // Set when a "Save to Documents" tap could not write the file and had to hand off to the
       // share sheet, so the result panel can explain why a save ended somewhere else.
       let fellBackToShare = false;
@@ -1058,12 +1072,33 @@ export default function Settings() {
     setImportPreview(null);
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > MAX_BACKUP_BYTES) {
+      setImportError('This file is too large to be a SpendVault backup.');
+      e.target.value = '';
+      return;
+    }
     const sizeKb = (file.size / 1024).toFixed(1);
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       try {
-        const text = reader.result as string;
-        const parsed = JSON.parse(text);
+        let text = reader.result as string;
+        let parsed = JSON.parse(text);
+        const encrypted = isEncryptedBackupFile(parsed);
+        if (encrypted) {
+          const envelope = parsed;
+          const opened = { text: '' };
+          const completed = await askPassphrase(unlockBackupRequest(async passphrase => {
+            try {
+              opened.text = await decryptBackupFile(envelope, passphrase);
+              return null;
+            } catch (err) {
+              return describeDecryptError(err);
+            }
+          }));
+          if (!completed) return;
+          text = opened.text;
+          parsed = JSON.parse(text);
+        }
         const err = validateBackup(parsed);
         if (err) { setImportError(err); return; }
         setImportPreview({
@@ -1071,6 +1106,7 @@ export default function Settings() {
           accountCount: parsed.accounts.length,
           sizeKb,
           raw: text,
+          encrypted,
         });
       } catch {
         setImportError('Could not parse file. Make sure it is a valid SpendVault backup.');
@@ -1088,21 +1124,29 @@ export default function Settings() {
       message: `This will replace ALL current data with ${importPreview.txCount} transactions across ${importPreview.accountCount} accounts. Continue?`,
       confirmLabel: "Restore Data",
       isDanger: true,
-      onConfirm: () => {
+      onConfirm: async () => {
+        let prepared: ReturnType<typeof prepareRestore>;
         try {
-          const parsed = JSON.parse(importPreview.raw);
-          localStorage.setItem('minimalist_finance_data_v1', JSON.stringify(parsed));
-          window.location.reload();
+          prepared = prepareRestore(JSON.parse(importPreview.raw), importPreview.encrypted);
         } catch {
           showAlert('Restore failed. The file may be corrupted.', 'Error');
+          return;
         }
         setConfirmConfig(null);
+        if (prepared.lockDropped) await showAlertAsync(LOCK_DROPPED_MESSAGE, 'Before you restore');
+        try {
+          localStorage.setItem('minimalist_finance_data_v1', JSON.stringify(prepared.data));
+        } catch {
+          showAlert('Restore failed. This device is out of storage space.', 'Error');
+          return;
+        }
+        window.location.reload();
       }
     });
   };
 
   // Aggressive compression for clipboard fallback
-  const handleCopyBackup = () => {
+  const handleCopyBackup = async () => {
     const payload = buildExportPayload();
 
     // 1. First pass: Collect all unique IDs to map them to tiny tokens
@@ -1212,22 +1256,40 @@ export default function Settings() {
     };
 
     const json = JSON.stringify(finalMinified);
-    const base64Data = btoa(unescape(encodeURIComponent(json)));
-
-    // Format: SV_ULTRA_[BASE64]_END
-    const finalCode = `SV_ULTRA_${base64Data}_END`;
+    const sealed = { code: '' };
+    const completed = await askPassphrase(encryptBackupRequest(async passphrase => {
+      sealed.code = await encryptBackupCode(json, passphrase);
+      return null;
+    }));
+    if (!completed) return;
+    const finalCode = sealed.code;
 
     navigator.clipboard.writeText(finalCode).then(() => {
-      showAlert(`Ultra-compressed backup code copied (${(finalCode.length / 1024).toFixed(1)} KB).`, 'Success');
+      showAlert(`Encrypted backup code copied (${(finalCode.length / 1024).toFixed(1)} KB).`, 'Success');
     }).catch(() => {
       navigator.clipboard.writeText(finalCode);
       showAlert('Data copied to clipboard.', 'Success');
     });
   };
 
-  const handleClipboardImport = (text: string) => {
+  const handleClipboardImport = async (text: string) => {
     let input = text.trim();
     if (!input) return;
+    const encrypted = isEncryptedBackupCode(input);
+    if (encrypted) {
+      const code = input;
+      const opened = { text: '' };
+      const completed = await askPassphrase(unlockBackupRequest(async passphrase => {
+        try {
+          opened.text = await decryptBackupCode(code, passphrase);
+          return null;
+        } catch (err) {
+          return describeDecryptError(err);
+        }
+      }));
+      if (!completed) return;
+      input = `SV_ULTRA_${btoa(unescape(encodeURIComponent(opened.text)))}_END`;
+    }
 
     setConfirmConfig({
       title: "Restore from Clipboard",
@@ -1354,7 +1416,16 @@ export default function Settings() {
           const parsed = JSON.parse(jsonToParse);
           const err = validateBackup(parsed);
           if (err) { showAlert(`Invalid backup: ${err}`, 'Import Failed'); return; }
-          localStorage.setItem('minimalist_finance_data_v1', JSON.stringify(parsed));
+          const { data: restored, lockDropped } = prepareRestore(parsed, encrypted);
+          if (lockDropped) {
+            setConfirmConfig(null);
+            showAlertAsync(LOCK_DROPPED_MESSAGE, 'Before you restore').then(() => {
+              localStorage.setItem('minimalist_finance_data_v1', JSON.stringify(restored));
+              window.location.reload();
+            });
+            return;
+          }
+          localStorage.setItem('minimalist_finance_data_v1', JSON.stringify(restored));
           showAlert('Data imported successfully!', 'Success');
           setTimeout(() => window.location.reload(), 1500);
         } catch {
@@ -1717,7 +1788,7 @@ export default function Settings() {
             <SettingsCardHeader icon={Download} title="Download Backup File" />
             {/* Documents, not Downloads: exportBackup writes to Directory.Documents, and the
                 success alert has always said so. The two labels here were the odd ones out. */}
-            <p className="text-muted text-sm">Saves a <code>.json</code> file to your device's Documents folder. Import it anytime to restore.</p>
+            <p className="text-muted text-sm">Saves an encrypted <code>.json</code> file to your device's Documents folder. You choose a passphrase each time, and need it to restore.</p>
 
             {exportStatus ? (
               <div className="flex-col gap-3">
@@ -1788,7 +1859,7 @@ export default function Settings() {
             </button>
             {showExportAdvanced && (
               <div className="flex-col gap-2">
-                <p className="text-xs text-muted">Legacy option: copies a Base64 backup code to clipboard. Use only if file export is unavailable.</p>
+                <p className="text-xs text-muted">Legacy option: copies an encrypted backup code to the clipboard. Use only if file export is unavailable.</p>
                 <button className="btn btn-secondary w-100 flex align-center justify-center" style={{ padding: '0.9rem 1.5rem', minHeight: '48px' }} onClick={handleCopyBackup}>
                   <Clipboard size={18} style={backupActionIconStyle} /> <span>Copy to Clipboard</span>
                 </button>
@@ -1842,7 +1913,16 @@ export default function Settings() {
                       <span className="text-muted">File Size</span>
                       <span className="font-bold">{importPreview.sizeKb} KB</span>
                     </div>
+                    <div className="flex justify-between text-sm">
+                      <span className="text-muted">Encrypted</span>
+                      <span className="font-bold">{importPreview.encrypted ? 'Yes' : 'No'}</span>
+                    </div>
                   </div>
+                  {!importPreview.encrypted && (
+                    <span className="text-xs text-muted" style={{ display: 'block', marginTop: '0.75rem' }}>
+                      Not encrypted, so the app lock won't be restored. You can set a new PIN afterwards.
+                    </span>
+                  )}
                 </div>
                 <button className="btn btn-primary w-100 flex align-center justify-center" style={{ padding: '0.9rem 1.5rem', minHeight: '48px', background: 'var(--success)' }} onClick={confirmImport}>
                   <Check size={18} style={backupActionIconStyle} /> <span>Restore This Backup</span>
@@ -2918,6 +2998,7 @@ export default function Settings() {
         .crop-viewport { width: 300px; height: 300px; border-radius: 50%; overflow: hidden; background: #000; border: 4px solid var(--border-color); position: relative; display: flex; align-items: center; justify-content: center; touch-action: none; }
         .crop-viewport img { max-width: none; flex-shrink: 0; }
       `}</style>
+      {passphraseDialog}
       {/* Custom Confirmation Dialog */}
       <ConfirmDialog
         isOpen={!!confirmConfig}

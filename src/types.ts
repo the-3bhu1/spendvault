@@ -424,7 +424,7 @@ export interface User {
   name: string;
   email?: string;
   profileImage?: string; // Base64 string
-  pinHash?: string; // SHA-256 hash of the 4-digit PIN
+  pinHash?: string; // PBKDF2 hash of the 4-digit PIN (plain SHA-256 before 2.3.3), see services/pinHash.ts
   /** @deprecated Use pinHash instead. Stays here only for migration. */
   pin?: string;
   recoveryKeyHash?: string;
