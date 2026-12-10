@@ -105,6 +105,9 @@ def appVersionName = "${appMajor}.${appMinor}.${appPatch}"
 android {
     namespace = "com.spendvault.app"
     compileSdk = rootProject.ext.compileSdkVersion
+    buildFeatures {
+        buildConfig = true
+    }
     signingConfigs {
         if (signing != null) {
             release {
@@ -141,8 +144,8 @@ android {
             applicationIdSuffix = ".debug"
         }
         release {
-            minifyEnabled = false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            minifyEnabled = true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             if (signing != null) {
                 signingConfig = signingConfigs.release
             }

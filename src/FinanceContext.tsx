@@ -17,6 +17,7 @@ import {
 } from './utils';
 import { resolveRewardLegPlan } from './services/RewardLegService';
 import { brandAssetTargets, ensureBrandAssetsFor } from './services/BrandmarkService';
+import { hashPin } from './services/pinHash';
 
 export interface PendingSmsTransaction {
   amount: number;
@@ -1214,14 +1215,8 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
   useEffect(() => {
     const migratePin = async () => {
       if (data.user?.pin && !data.user?.pinHash) {
-        const encoder = new TextEncoder();
-        const msgUint8 = encoder.encode(data.user.pin);
-        const hashBuffer = await crypto.subtle.digest('SHA-256', msgUint8);
-        const hashArray = Array.from(new Uint8Array(hashBuffer));
-        const hashHex = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-        
         const newUser = { ...data.user };
-        newUser.pinHash = hashHex;
+        newUser.pinHash = await hashPin(data.user.pin);
         delete newUser.pin;
         updateUser(newUser);
       }

@@ -4,7 +4,6 @@ import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.util.Log
 
 // The Ignore button on a "Transaction Detected" notification. Not exported: only SpendVault's own
 // PendingIntent reaches it. It used to share SmsReceiver, which must now demand BROADCAST_SMS of its
@@ -14,7 +13,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ACTION_CANCEL) return
         val notifId = intent.getIntExtra("notification_id", -1)
-        Log.d("SpendVaultSms", "Cancel notification broadcast received: ID = $notifId")
+        logDebug("SpendVaultSms", "Cancel notification broadcast received: ID = $notifId")
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (notifId != -1) {
             manager.cancel(notifId)

@@ -1,6 +1,6 @@
 // The Brand API lookup against a faked logo.dev: what it asks for, what it keeps, and when it asks
 // again. Real calls cost credits, so none are made here.
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import type { Account } from '../types';
 
 const store = new Map<string, string>();
@@ -39,6 +39,8 @@ const load = async () => {
 
 const card = (id: string, name: string, extra: Partial<Account> = {}): Account =>
   ({ id, name, type: 'credit_card', openingBalances: {}, ...extra });
+
+beforeAll(async () => { await import('./BrandmarkService'); }, 30_000);
 
 describe('BrandmarkService', () => {
   beforeEach(() => { store.clear(); });

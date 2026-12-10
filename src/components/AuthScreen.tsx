@@ -4,6 +4,8 @@ import { Fingerprint, AlertCircle, ShieldCheck, Delete, X, Key } from 'lucide-re
 import ConfirmDialog from './ConfirmDialog';
 import { NativeBiometric } from '@capgo/capacitor-native-biometric';
 import { Capacitor } from '@capacitor/core';
+import { hashPin, isLegacyPinHash, sha256Hex, verifyPin as matchesPin } from '../services/pinHash';
+import { clearPinFailures, formatLockWait, pinLockRemainingMs, recordPinFailure } from '../services/pinLockout';
 
 
 /** The four-dot PIN display. Extracted when the reset flow arrived: it needs the same dots driven by
@@ -100,16 +102,19 @@ export default function AuthScreen() {
   const [confirmPin, setConfirmPin] = useState('');
   const [mismatch, setMismatch] = useState(false);
   const [isPinlessConfirmOpen, setIsPinlessConfirmOpen] = useState(false);
+  const [lockedFor, setLockedFor] = useState(() => pinLockRemainingMs());
+  const isLocked = lockedFor > 0;
 
-  const hashString = async (str: string) => {
-    const encoder = new TextEncoder();
-    const data = encoder.encode(str);
-    const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-    const hashArray = Array.from(new Uint8Array(hashBuffer));
-    return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-  };
+  useEffect(() => {
+    if (!isLocked) return;
+    const timer = setInterval(() => setLockedFor(pinLockRemainingMs()), 1000);
+    return () => clearInterval(timer);
+  }, [isLocked]);
 
   const handleKeyPress = (num: string) => {
+    const remaining = pinLockRemainingMs();
+    if (remaining !== lockedFor) setLockedFor(remaining);
+    if (remaining) return;
     if (pin.length < 4) {
       const newPin = pin + num;
       setPin(newPin);
@@ -124,15 +129,19 @@ export default function AuthScreen() {
   };
 
   const verifyPin = async (enteredPin: string) => {
-    const enteredHash = await hashString(enteredPin);
-    if (enteredHash === data.user?.pinHash) {
+    const stored = data.user?.pinHash;
+    if (await matchesPin(enteredPin, stored)) {
+      clearPinFailures();
+      if (isLegacyPinHash(stored)) updateUser({ ...data.user!, pinHash: await hashPin(enteredPin) });
       setAuthenticated(true);
       setError(false);
     } else {
+      recordPinFailure();
       setError(true);
       setTimeout(() => {
         setPin('');
         setError(false);
+        setLockedFor(pinLockRemainingMs());
       }, 1000);
     }
   };
@@ -153,7 +162,7 @@ export default function AuthScreen() {
    * tomorrow. Killing the app mid-reset is safe: nothing has been written, so it simply reverts to
    * the old lock and the same recovery key still works. */
   const handleRecovery = async () => {
-    const enteredHash = await hashString(recoveryKey);
+    const enteredHash = await sha256Hex(recoveryKey);
     if (enteredHash === data.user?.recoveryKeyHash) {
       setError(false);
       setRecoveryKey('');
@@ -174,12 +183,13 @@ export default function AuthScreen() {
       setTimeout(() => { setNewPin(''); setConfirmPin(''); setMismatch(false); }, 1500);
       return;
     }
-    const updated = { ...data.user!, pinHash: await hashString(chosen) };
+    const updated = { ...data.user!, pinHash: await hashPin(chosen) };
     // The legacy plaintext field, dropped for the same reason Settings' removal drops it: Settings
     // still falls back to comparing against it, so a stale one left behind would out-rank the hash
     // we just wrote and reject the PIN the user chose thirty seconds ago.
     delete (updated as { pin?: string }).pin;
     updateUser(updated);
+    clearPinFailures();
     // The recovery key is deliberately kept. Forgetting a PIN does not compromise it, the user has
     // it saved and has just used it, and demanding they write down a fresh sixteen characters while
     // locked out buys nothing.
@@ -233,6 +243,7 @@ export default function AuthScreen() {
           }).then(() => true).catch(() => false);
 
           if (verified) {
+            clearPinFailures();
             setAuthenticated(true);
             return;
           }
@@ -416,6 +427,11 @@ export default function AuthScreen() {
         </div>
         
         <PinDots value={pin} />
+        {isLocked && (
+          <span className="text-xs text-danger text-center">
+            Too many wrong PINs. Try again in {formatLockWait(lockedFor)}.
+          </span>
+        )}
       </div>
 
       <PinKeypad

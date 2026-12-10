@@ -7,16 +7,18 @@
 # The point of it is that the Android toolchain stops being a property of your laptop. Any machine
 # with Docker can produce the same APK — see docs/RELEASE.md. The signing key is the one thing this
 # cannot supply: it is mounted at run time, never baked in.
-FROM eclipse-temurin:21-jdk-jammy
+FROM eclipse-temurin:21-jdk-jammy@sha256:d8f38a1b0dd10ea48bfdd161614157d29ef6154ca86371446dcd54cadcda8faf
 
 # Kept in step with the project: android/variables.gradle pins compileSdk/targetSdk 36, the Gradle
 # wrapper pins 9.5.1 (the newest AGP 8.13.x accepts), and ./Dockerfile uses Node 22. Bump these
 # together with those.
-ARG NODE_MAJOR=22
+ARG NODE_VERSION=22.24.0
+ARG NODE_SHA256=d97f6cf3dcda8aac8401ffc168b0e6b6debb387a10816752e40e4bc88de33fa2
 ARG ANDROID_PLATFORM=36
 ARG BUILD_TOOLS=36.0.0
 # Google's command-line tools bundle. Only used to run sdkmanager; bump when you need a newer one.
 ARG CMDLINE_TOOLS=11076708
+ARG CMDLINE_TOOLS_SHA256=2d2d50857e4eb553af5a6dc3ad507a17adf43d115264b1afc116f95c92e5e258
 
 ENV ANDROID_HOME=/opt/android-sdk \
     ANDROID_SDK_ROOT=/opt/android-sdk \
@@ -24,15 +26,18 @@ ENV ANDROID_HOME=/opt/android-sdk \
     GRADLE_USER_HOME=/root/.gradle
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends curl unzip git ca-certificates \
- && curl -fsSL "https://deb.nodesource.com/setup_${NODE_MAJOR}.x" | bash - \
- && apt-get install -y --no-install-recommends nodejs \
+ && apt-get install -y --no-install-recommends curl unzip git ca-certificates xz-utils \
+ && curl -fsSL -o /tmp/node.tar.xz "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz" \
+ && echo "${NODE_SHA256}  /tmp/node.tar.xz" | sha256sum -c - \
+ && tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1 --no-same-owner \
+ && rm /tmp/node.tar.xz \
  && apt-get clean \
  && rm -rf /var/lib/apt/lists/*
 
 RUN mkdir -p "${ANDROID_HOME}/cmdline-tools" \
  && curl -fsSL -o /tmp/cmdline-tools.zip \
       "https://dl.google.com/android/repository/commandlinetools-linux-${CMDLINE_TOOLS}_latest.zip" \
+ && echo "${CMDLINE_TOOLS_SHA256}  /tmp/cmdline-tools.zip" | sha256sum -c - \
  && unzip -q /tmp/cmdline-tools.zip -d "${ANDROID_HOME}/cmdline-tools" \
  && mv "${ANDROID_HOME}/cmdline-tools/cmdline-tools" "${ANDROID_HOME}/cmdline-tools/latest" \
  && rm /tmp/cmdline-tools.zip

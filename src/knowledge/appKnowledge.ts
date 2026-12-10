@@ -172,6 +172,9 @@ Actions (each account is a card on the Accounts tab):
 - View saved card details: the "Card" button flips the card to reveal number/expiry/CVV; tap a field to
   copy it. A Share button on that view copies the full details (card name, cardholder, number, expiry,
   CVV) to the clipboard AND opens the OS share sheet, so they can be sent to any app.
+- Screenshots: on Android, the card details view, the bank Details sheet and the card scanner can't
+  be screenshotted or screen-recorded, and show blank in the recent-apps switcher, so the numbers
+  don't end up in the photo gallery. Use the copy or Share buttons instead.
 - Save or change card details: in the account's add/edit form, the "Card Details (Optional)" block —
   "+" to start, pencil to edit, ✓ to save, trash to remove. It holds cardholder name, card number,
   expiry, CVV, network (Visa/Mastercard/RuPay/Amex/Diners) and issuing bank. Typing moves on by
@@ -1109,7 +1112,8 @@ on-device parser read. A number match still wins over its account pick: when an 
 digits of a card or account ("A/c XX6789", "card ending 5678"), the account whose saved card number
 or saved bank account number (Bank Details) ends in those digits is picked; if two do, the bank
 named in the SMS decides. Save a bank account's number in its Bank Details for its SMS to land on it. For this, your account
-names and types go with the SMS (never balances or card numbers). With the filter off, the
+names and types go with the SMS (never saved balances or card numbers). The SMS itself goes as the
+bank wrote it, masked digits and any balance it mentions included. With the filter off, the
 on-device parser fills the form on its own. New SMS appear as a preview queue to confirm before adding, and they
 arrive whether the app is open or closed — with the app on screen the pending card appears live.
 While the AI filter is deciding (a couple of seconds) the Ledger shows one card for the whole batch —
@@ -1149,8 +1153,12 @@ can tap "Restore from backup" on the first step to import an existing backup fil
   the new PIN.
 - App lock is OPTIONAL. During setup you can choose "Use without a lock" (no PIN), and such users never
   see a lock screen.
-- PIN: an optional 4-digit PIN, stored only as a hash. When you set a PIN a 16-character recovery key is
-  shown once — save it.
+- PIN: an optional 4-digit PIN, stored only as a salted hash. When you set a PIN a 16-character recovery
+  key is shown once — save it.
+- Wrong PINs: five wrong PINs in a row lock the keypad for 30 seconds, and each further wrong PIN
+  doubles the wait, up to 15 minutes. The lock screen shows how long is left. Biometrics and "Forgot
+  PIN?" (the recovery key) still work while it is locked, and a correct PIN resets the count. The same
+  count applies to the CURRENT PIN field in Settings.
 - Setting a PIN later: Settings → User Details → type it under SET PIN and again under CONFIRM PIN.
   Nothing else is asked for when the app has no lock yet — the CURRENT PIN field only appears once one
   exists. "Save Changes" appears as soon as the two match, then a recovery key is generated for you to
@@ -1178,13 +1186,19 @@ can tap "Restore from backup" on the first step to import an existing backup fil
   edit form.
 - Wipe Data also erases your saved Ask Vault conversations, after which the app restarts into
   first-launch setup.
+- Backups are ENCRYPTED. Every export (file or clipboard code) asks for a passphrase of at least 8
+  characters, typed twice, and restoring asks for it again. If the passphrase is forgotten nobody can
+  open that backup, SpendVault included — there is no reset. Each export can use a different one.
+- Older backups made before encryption still restore, but without the app lock: their PIN and
+  recovery key are left out, as are biometric unlock and the AI SMS filter / Ask Vault switches, so
+  set a new PIN in Settings afterwards. An encrypted backup brings the PIN back with it.
 - Export: Settings → Export Data, with two different outcomes:
   - "Save to Documents" writes the backup file into the device's Documents folder — a real file that
     stays there. The screen then confirms "Backup saved!" and offers "Share File".
   - "Share Directly" only hands the file to the OS share sheet. NOTHING is saved to the device:
     whether a copy survives depends on the app picked (Files or a cloud app keeps one, a messaging
     app just sends it). The screen says "Backup shared!" and offers "Save to Device".
-  - (Advanced) copy it to the clipboard as a compressed code.
+  - (Advanced) copy it to the clipboard as an encrypted code (starts with SV_ENC_).
   - If the direct save fails, the app says so and falls back to the share sheet.
   Field names are minified to shrink the file.
 - Import: Settings → Import Data — restore from a backup file or by pasting a copied code. Importing
@@ -1269,7 +1283,8 @@ have, shows the shares held on the note's date, the cost basis, what you receive
 and won't log more shares than you held. Buys on the same note count towards what a sell can take. This needs
 the Gemini key. It's opt-in (Settings → AI Features), and the first time you open it you must tap
 "Enable & continue" to consent. It sends a summary of your finances plus your question to Gemini to
-answer; card numbers, CVVs and the PIN are never sent.
+answer; card numbers, CVVs and the PIN are never sent. An attached contract note goes to Gemini
+whole, including the name, PAN and address printed on it.
 - Report an answer: every answer has a small "Report" link under it. It opens your email app with a
   report to the developer, prefilled with the question and the answer — edit it, say what was wrong
   (offensive, harmful or inaccurate), and send. Nothing is sent until you send that email.

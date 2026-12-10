@@ -33,6 +33,8 @@ export default defineConfig([
       // en-space (U+2002); a plain space sets them too close. Those live in
       // template literals, which the rule inspects by default.
       'no-irregular-whitespace': ['error', { skipTemplates: true }],
+      '@typescript-eslint/no-explicit-any': 'warn',
+      'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
     },
   },
 ])

@@ -134,27 +134,27 @@ object SmsParser {
 
         // 3. Amount Extraction
         val amount = extractAmount(normalized)
-        android.util.Log.d("SmsParser", "Extracted Amount: $amount")
+        logDebug("SmsParser", "Extracted Amount: $amount")
         if (amount == null) return null
 
         // 4. Type Detection
         val type = detectType(normalized)
-        android.util.Log.d("SmsParser", "Detected Type: $type")
+        logDebug("SmsParser", "Detected Type: $type")
 
         // 5. Merchant Extraction
         var merchant = extractMerchant(normalized, message)
         if (merchant == null && normalized.contains("salary")) {
             merchant = "Salary"
         }
-        android.util.Log.d("SmsParser", "Extracted Merchant: $merchant")
+        logDebug("SmsParser", "Extracted Merchant: $merchant")
 
         // 6. Source Extraction
         val source = extractSource(normalized) ?: sender
-        android.util.Log.d("SmsParser", "Extracted Source: $source")
+        logDebug("SmsParser", "Extracted Source: $source")
 
         // 6b. Source Identifier (Last 4 digits)
         val sourceIdentifier = extractSourceIdentifier(normalized)
-        android.util.Log.d("SmsParser", "Extracted ID: $sourceIdentifier")
+        logDebug("SmsParser", "Extracted ID: $sourceIdentifier")
 
         // 7. Date/Timestamp Extraction
         val timestamp = extractTimestamp(normalized)
@@ -344,7 +344,7 @@ object SmsParser {
             val pattern1 = Pattern.compile("on\\s(\\d{4}-\\d{2}-\\d{2}:\\d{2}:\\d{2}:\\d{2})")
             val matcher1 = pattern1.matcher(text)
             if (matcher1.find()) {
-                val dateStr = matcher1.group(1)
+                val dateStr = matcher1.group(1).orEmpty()
                 val sdf = SimpleDateFormat("yyyy-MM-dd:HH:mm:ss", Locale.ROOT)
                 return sdf.parse(dateStr)?.time ?: System.currentTimeMillis()
             }
@@ -356,7 +356,7 @@ object SmsParser {
             val pattern2 = Pattern.compile("(\\d{1,2}-\\d{1,2}-\\d{2,4}\\s\\d{2}:\\d{2}:\\d{2})")
             val matcher2 = pattern2.matcher(text)
             if (matcher2.find()) {
-                val dateStr = matcher2.group(1)
+                val dateStr = matcher2.group(1).orEmpty()
                 // Try multiple formats for Format 2 as well
                 val formats2 = listOf("dd-MM-yy HH:mm:ss", "d-M-yy HH:mm:ss", "dd-MM-yyyy HH:mm:ss", "d-M-yyyy HH:mm:ss")
                 for (f in formats2) {
@@ -391,7 +391,7 @@ object SmsParser {
             try {
                 val matcher = Pattern.compile(p).matcher(text)
                 if (matcher.find()) {
-                    val dateStr = matcher.group(1)
+                    val dateStr = matcher.group(1).orEmpty()
                     for (f in formats) {
                         try {
                             val sdf = SimpleDateFormat(f, Locale.ROOT)

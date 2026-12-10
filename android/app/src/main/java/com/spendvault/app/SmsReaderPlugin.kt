@@ -81,14 +81,14 @@ class SmsReaderPlugin : Plugin() {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val processedSet = prefs.getStringSet("processedHashes", emptySet()) ?: emptySet()
             if (processedSet.contains(dedupeKey)) {
-                android.util.Log.d("SpendVaultSms", "Duplicate transaction skipped: $dedupeKey")
+                logDebug("SpendVaultSms", "Duplicate transaction skipped: $dedupeKey")
                 return
             }
 
             // Time-window dedup: same amount + account arriving within 5 minutes = duplicate SMS from same bank
             val receivedAt = System.currentTimeMillis()
             if (isTimedDuplicate(context, tx, receivedAt)) {
-                android.util.Log.d("SpendVaultSms", "Time-window duplicate skipped: amount=${tx.amount}, sourceId=${tx.sourceIdentifier}")
+                logDebug("SpendVaultSms", "Time-window duplicate skipped: amount=${tx.amount}, sourceId=${tx.sourceIdentifier}")
                 return
             }
 
@@ -107,7 +107,7 @@ class SmsReaderPlugin : Plugin() {
 
             synchronized(queueLock) {
                 if (isAppInForeground && plugin != null && plugin.hasListeners("onTransaction")) {
-                    android.util.Log.d("SpendVaultSms", "App in foreground. Dispatching directly to JS listener.")
+                    logDebug("SpendVaultSms", "App in foreground. Dispatching directly to JS listener.")
                     plugin.dispatchTransaction(ret)
                     // Notify even though the app is open. Until the JS side registered a listener
                     // this branch was unreachable, so every SMS -- foreground included -- went to
@@ -115,7 +115,7 @@ class SmsReaderPlugin : Plugin() {
                     // alert instead of silently dropping it now that live delivery works.
                     sendLocalNotification(context, tx)
                 } else {
-                    android.util.Log.d("SpendVaultSms", "App is closed/background. Saving to persistent queue & posting notification.")
+                    logDebug("SpendVaultSms", "App is closed/background. Saving to persistent queue & posting notification.")
                     saveToQueue(context, ret)
                     sendLocalNotification(context, tx)
                 }
@@ -170,7 +170,7 @@ class SmsReaderPlugin : Plugin() {
             val title = "Transaction Detected"
             val message = "$formattedAmount $typeWord$merchantText. Tap to review."
 
-            android.util.Log.d("SpendVaultSms", "Posting Notification: ID = $notificationId")
+            logDebug("SpendVaultSms", "Posting Notification: ID = $notificationId")
 
             // 4.5 Load application icon as Bitmap for Large Icon branding (supports modern Adaptive Icons)
             val appIconBitmap = try {
@@ -295,7 +295,7 @@ class SmsReaderPlugin : Plugin() {
             val queue = JSONArray(queueJson)
             queue.put(tx)
             prefs.edit().putString(QUEUE_KEY, queue.toString()).apply()
-            android.util.Log.d("SpendVaultSms", "Transaction saved to queue in SharedPreferences")
+            logDebug("SpendVaultSms", "Transaction saved to queue in SharedPreferences")
         }
 
         fun drainQueueAtomic(context: Context): JSONArray {
@@ -304,7 +304,7 @@ class SmsReaderPlugin : Plugin() {
                 val queueJson = prefs.getString(QUEUE_KEY, "[]")
                 val queue = JSONArray(queueJson)
                 prefs.edit().remove(QUEUE_KEY).apply()
-                android.util.Log.d("SpendVaultSms", "Drained persistent queue atomically")
+                logDebug("SpendVaultSms", "Drained persistent queue atomically")
                 return queue
             }
         }
@@ -322,7 +322,7 @@ class SmsReaderPlugin : Plugin() {
 
     override fun load() {
         super.load()
-        android.util.Log.d("SpendVaultSms", "SmsReaderPlugin Loaded Successfully")
+        logDebug("SpendVaultSms", "SmsReaderPlugin Loaded Successfully")
         instance = this
 
         // Register Activity Lifecycle callbacks to track foreground/background state
@@ -331,13 +331,13 @@ class SmsReaderPlugin : Plugin() {
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
             override fun onActivityStarted(activity: Activity) {
                 activeActivities++
-                android.util.Log.d("SpendVaultSms", "Activity started. Active count = $activeActivities, Foreground = $isAppInForeground")
+                logDebug("SpendVaultSms", "Activity started. Active count = $activeActivities, Foreground = $isAppInForeground")
             }
             override fun onActivityResumed(activity: Activity) {}
             override fun onActivityPaused(activity: Activity) {}
             override fun onActivityStopped(activity: Activity) {
                 activeActivities = Math.max(0, activeActivities - 1)
-                android.util.Log.d("SpendVaultSms", "Activity stopped. Active count = $activeActivities, Foreground = $isAppInForeground")
+                logDebug("SpendVaultSms", "Activity stopped. Active count = $activeActivities, Foreground = $isAppInForeground")
             }
             override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
             override fun onActivityDestroyed(activity: Activity) {}
@@ -346,17 +346,17 @@ class SmsReaderPlugin : Plugin() {
 
     private fun dispatchTransaction(tx: JSONObject) {
         if (hasListeners("onTransaction")) {
-            android.util.Log.d("SpendVaultSms", "Notifying JS listener with transaction: $tx")
+            logDebug("SpendVaultSms", "Notifying JS listener with transaction: $tx")
             notifyListeners("onTransaction", JSObject.fromJSONObject(tx))
             return
         }
-        android.util.Log.d("SpendVaultSms", "JS listener missing. Saving to persistent queue.")
+        logDebug("SpendVaultSms", "JS listener missing. Saving to persistent queue.")
         saveToQueue(context, tx)
     }
 
     @PluginMethod
     fun ping(call: PluginCall) {
-        android.util.Log.d("SpendVaultSms", "Ping received from JS")
+        logDebug("SpendVaultSms", "Ping received from JS")
         call.resolve()
     }
 
@@ -364,7 +364,7 @@ class SmsReaderPlugin : Plugin() {
     fun setEnabled(call: PluginCall) {
         val enabled = call.getBoolean("enabled", false) ?: false
         setSmsLoggingEnabled(context, enabled)
-        android.util.Log.d("SpendVaultSms", "SMS auto-log enabled set to $enabled")
+        logDebug("SpendVaultSms", "SMS auto-log enabled set to $enabled")
         call.resolve()
     }
 
@@ -381,12 +381,12 @@ class SmsReaderPlugin : Plugin() {
     @PluginMethod
     fun drainPendingTransactions(call: PluginCall) {
         val queue = drainQueueAtomic(context)
-        android.util.Log.d("SpendVaultSms", "Draining ${queue.length()} pending transaction(s) to JS")
+        logDebug("SpendVaultSms", "Draining ${queue.length()} pending transaction(s) to JS")
         if (queue.length() > 0) {
             try {
                 val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                 notificationManager.cancelAll()
-                android.util.Log.d("SpendVaultSms", "Cleared notification tray after draining queue.")
+                logDebug("SpendVaultSms", "Cleared notification tray after draining queue.")
             } catch (e: Exception) {
                 android.util.Log.e("SpendVaultSms", "Failed to cancel notifications on drain", e)
             }
@@ -402,7 +402,7 @@ class SmsReaderPlugin : Plugin() {
         val intent = activity?.intent
         val openPending = intent?.getBooleanExtra("open_pending_transactions", false) ?: false
         if (openPending) {
-            android.util.Log.d("SpendVaultSms", "Launch Intent extra 'open_pending_transactions' detected as TRUE. Clearing flag and notification tray.")
+            logDebug("SpendVaultSms", "Launch Intent extra 'open_pending_transactions' detected as TRUE. Clearing flag and notification tray.")
             intent.removeExtra("open_pending_transactions")
             
             // Clean up the notification tray completely upon launching/resuming from the notification

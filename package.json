@@ -5,9 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && eslint . --quiet && vite build",
     "lint": "eslint .",
-    "test": "node -r ./scripts/vitest-shim.cjs ./node_modules/vitest/vitest.mjs run",
+    "test": "node ./scripts/vitest-shim.cjs run",
     "preview": "vite preview",
     "sv": "node scripts/dev/sv.mjs",
     "release:doctor": "node scripts/release-apk.mjs doctor",
@@ -43,7 +43,7 @@
     "@types/node": "^24.12.0",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
-    "@vitejs/plugin-react": "^4.7.0",
+    "@vitejs/plugin-react": "^6.3.1",
     "eslint": "^9.39.4",
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.5.2",
@@ -51,7 +51,7 @@
     "puppeteer-core": "^23.11.1",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.56.1",
-    "vite": "^5.4.21",
+    "vite": "^8.4.2",
     "vitest": "^4.1.8"
   }
 }

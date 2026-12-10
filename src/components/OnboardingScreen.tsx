@@ -4,14 +4,10 @@ import { Shield, Key, User as UserIcon, Check, Copy, AlertTriangle, ArrowRight, 
 import type { User } from '../types';
 import { APP_VERSION } from '../utils';
 import { expandPayload } from '../services/backupCodec';
-
-function validateBackup(parsed: any): string | null {
-  if (typeof parsed !== 'object' || parsed === null) return 'File is not a valid JSON object.';
-  if (!Array.isArray(parsed.accounts)) return "Missing or invalid 'accounts' field.";
-  if (!Array.isArray(parsed.transactions)) return "Missing or invalid 'transactions' field.";
-  if (parsed.version !== undefined && typeof parsed.version !== 'number') return 'Invalid version field.';
-  return null;
-}
+import { hashPin, sha256Hex } from '../services/pinHash';
+import { decryptBackupFile, describeDecryptError, isEncryptedBackupFile } from '../services/backupCrypto';
+import { LOCK_DROPPED_MESSAGE, MAX_BACKUP_BYTES, prepareRestore, validateBackup } from '../services/backupRestore';
+import { unlockBackupRequest, usePassphrasePrompt } from '../hooks/usePassphrasePrompt';
 
 export default function OnboardingScreen() {
   const { updateUser, setAuthenticated } = useFinance();
@@ -21,7 +17,8 @@ export default function OnboardingScreen() {
 
   // Import state
   const importFileRef = useRef<HTMLInputElement>(null);
-  const [importPreview, setImportPreview] = useState<{ txCount: number; accountCount: number; sizeKb: string; raw: string } | null>(null);
+  const [importPreview, setImportPreview] = useState<{ txCount: number; accountCount: number; sizeKb: string; raw: string; lockDropped: boolean } | null>(null);
+  const { askPassphrase, passphraseDialog } = usePassphrasePrompt();
   const [importError, setImportError] = useState<string | null>(null);
 
   // Step 1: Name
@@ -41,23 +38,17 @@ export default function OnboardingScreen() {
      as the [] effect did, and leaves no moment where the key is ''. */
   const [recoveryKey] = useState(() => {
     const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-    let result = '';
-    for (let i = 0; i < 16; i++) {
-      if (i > 0 && i % 4 === 0) result += '-';
-      result += chars.charAt(Math.floor(Math.random() * chars.length));
+    const picks: string[] = [];
+    while (picks.length < 16) {
+      for (const b of crypto.getRandomValues(new Uint8Array(16))) {
+        if (b < 252 && picks.length < 16) picks.push(chars[b % chars.length]);
+      }
     }
-    return result;
+    return picks.join('').match(/.{4}/g)!.join('-');
   });
   const [hasSavedKey, setHasSavedKey] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  const hashString = async (str: string) => {
-    const encoder = new TextEncoder();
-    const data = encoder.encode(str);
-    const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-    const hashArray = Array.from(new Uint8Array(hashBuffer));
-    return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-  };
 
   const handleNextStep1 = () => {
     if (!name.trim()) {
@@ -129,23 +120,44 @@ export default function OnboardingScreen() {
     setImportPreview(null);
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > MAX_BACKUP_BYTES) {
+      setImportError('This file is too large to be a SpendVault backup.');
+      e.target.value = '';
+      return;
+    }
     const sizeKb = (file.size / 1024).toFixed(1);
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       try {
-        const text = reader.result as string;
-        let parsed = JSON.parse(text);
+        let parsed = JSON.parse(reader.result as string);
+        const encrypted = isEncryptedBackupFile(parsed);
+        if (encrypted) {
+          const envelope = parsed;
+          const opened = { text: '' };
+          const completed = await askPassphrase(unlockBackupRequest(async passphrase => {
+            try {
+              opened.text = await decryptBackupFile(envelope, passphrase);
+              return null;
+            } catch (err) {
+              return describeDecryptError(err);
+            }
+          }));
+          if (!completed) return;
+          parsed = JSON.parse(opened.text);
+        }
         // Try expanding if minified (keys like 'A', 'T' instead of 'accounts', 'transactions')
         if (!Array.isArray(parsed.accounts) && Array.isArray(parsed.A)) {
           parsed = expandPayload(parsed);
         }
         const err = validateBackup(parsed);
         if (err) { setImportError(err); return; }
+        const { data: restored, lockDropped } = prepareRestore(parsed, encrypted);
         setImportPreview({
           txCount: parsed.transactions.length,
           accountCount: parsed.accounts.length,
           sizeKb,
-          raw: JSON.stringify(parsed),
+          raw: JSON.stringify(restored),
+          lockDropped,
         });
       } catch {
         setImportError('Could not parse file. Make sure it is a valid SpendVault backup (.json).');
@@ -169,8 +181,8 @@ export default function OnboardingScreen() {
     if (!hasSavedKey) return;
 
     try {
-      const hashedPin = await hashString(pin);
-      const hashedRecoveryKey = await hashString(recoveryKey);
+      const hashedPin = await hashPin(pin);
+      const hashedRecoveryKey = await sha256Hex(recoveryKey);
 
       const newUser: User = {
         id: 'default',
@@ -264,6 +276,9 @@ export default function OnboardingScreen() {
                   <span className="text-muted">File size</span>
                   <span className="font-bold">{importPreview.sizeKb} KB</span>
                 </div>
+                {importPreview.lockDropped && (
+                  <span className="text-xs text-muted">{LOCK_DROPPED_MESSAGE}</span>
+                )}
               </div>
               <button className="btn btn-primary flex-center gap-2" style={{ padding: '0.9rem', width: '100%' }} onClick={handleConfirmImport}>
                 <Check size={18} /> <span>Restore & Continue</span>
@@ -280,7 +295,7 @@ export default function OnboardingScreen() {
 
           <div className="flex gap-3" style={{ padding: '0.75rem 1rem', background: 'rgba(251, 191, 36, 0.05)', borderRadius: '12px', border: '1px solid rgba(251, 191, 36, 0.2)', width: '100%' }}>
             <AlertTriangle size={16} className="text-warning" style={{ flexShrink: 0, marginTop: '1px' }} />
-            <p className="text-xs text-muted">After restoring, you'll be prompted to enter your existing PIN to unlock the vault.</p>
+            <p className="text-xs text-muted">After restoring an encrypted backup, you'll be prompted to enter your existing PIN to unlock the vault.</p>
           </div>
         </div>
 
@@ -291,6 +306,7 @@ export default function OnboardingScreen() {
         <style>{`
           .onboarding-root { background: var(--bg-color); }
         `}</style>
+        {passphraseDialog}
       </div>
     );
   }

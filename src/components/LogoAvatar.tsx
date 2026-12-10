@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef } from 'react';
+import { useState, useMemo, useEffect, useLayoutEffect, useRef } from 'react';
 import { Cuboid, Scale, ShieldUser, WalletMinimal } from 'lucide-react';
 import { getCachedLogo, cacheLogoImage, getLogoShape, ensureLogoShape, isDeadLogo, isGoogleFavicon } from '../services/LogoService';
 
@@ -96,7 +96,7 @@ export function LogoAvatar({ name, logoUrl, size, metal, isEpf, isWallet, accoun
   // Callers that need to know whether the logo actually landed (the custom-logo sheet's preview).
   // 'shown' is reported from onLoad below, once the paint is known not to be Google's 404 globe.
   const onStatusRef = useRef(onStatus);
-  onStatusRef.current = onStatus;
+  useLayoutEffect(() => { onStatusRef.current = onStatus; });
   useEffect(() => {
     onStatusRef.current?.(showImg ? 'loading' : 'none');
   }, [showImg, srcIdx, logoUrl]);
