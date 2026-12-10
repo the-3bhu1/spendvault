@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
-    "test": "node -r ./scripts/vitest-shim.cjs ./node_modules/vitest/vitest.mjs run",
+    "test": "node ./scripts/vitest-shim.cjs run",
     "preview": "vite preview",
     "sv": "node scripts/dev/sv.mjs",
     "release:doctor": "node scripts/release-apk.mjs doctor",
