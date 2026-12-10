@@ -112,7 +112,9 @@ export default function AuthScreen() {
   }, [isLocked]);
 
   const handleKeyPress = (num: string) => {
-    if (isLocked) return;
+    const remaining = pinLockRemainingMs();
+    if (remaining !== lockedFor) setLockedFor(remaining);
+    if (remaining) return;
     if (pin.length < 4) {
       const newPin = pin + num;
       setPin(newPin);
