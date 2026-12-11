@@ -18,6 +18,7 @@ import {
 import { resolveRewardLegPlan } from './services/RewardLegService';
 import { brandAssetTargets, ensureBrandAssetsFor } from './services/BrandmarkService';
 import { hashPin } from './services/pinHash';
+import { clearSmsQueue, createSmsQueueSaver, loadSmsQueue } from './services/smsQueueStore';
 
 export interface PendingSmsTransaction {
   amount: number;
@@ -129,7 +130,8 @@ const LOCAL_STORAGE_KEY = 'minimalist_finance_data_v1';
 // are device-local scratch state, not part of the user's actual financial data, so they're kept out
 // of `data` (and therefore out of backup export/import) while still surviving app kills/backgrounding
 // the same way `data` does — see the persistence effect below.
-const SMS_QUEUE_STORAGE_KEY = 'minimalist_finance_sms_queue_v1';
+const saveSmsQueue = createSmsQueueSaver<PendingSmsTransaction>();
+const smsQueueEntryKey = (tx: PendingSmsTransaction) => `${tx.timestamp}|${tx.amount}|${tx.raw}`;
 /** How long a finished screening batch states its result before the ledger closes back up. Long
  *  enough to read a two-line notice, short enough not to feel like a stuck card. */
 const SMS_SCREENING_SUMMARY_MS = 3200;
@@ -172,15 +174,8 @@ const DEFAULT_TAGS: string[] = [];
 
 export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [isAuthenticated, setAuthenticated] = useState(false);
-  const [smsQueue, setSmsQueue] = useState<PendingSmsTransaction[]>(() => {
-    try {
-      const saved = localStorage.getItem(SMS_QUEUE_STORAGE_KEY);
-      return saved ? JSON.parse(saved) : [];
-    } catch (e) {
-      console.error("Failed to parse saved SMS queue", e);
-      return [];
-    }
-  });
+  const [smsQueue, setSmsQueue] = useState<PendingSmsTransaction[]>([]);
+  const [smsQueueRestored, setSmsQueueRestored] = useState(false);
   const [smsScreening, setSmsScreening] = useState<SmsScreening[]>([]);
 
   /* Retire the batch, once, when nothing is left in flight — not each SMS on its own timer. The
@@ -1153,12 +1148,29 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Persisted separately from `data` (see SMS_QUEUE_STORAGE_KEY above) — survives an app kill or
+  // Persisted separately from `data`, encrypted (see saveSmsQueue above) — survives an app kill or
   // the OS reclaiming a backgrounded WebView, so an unconfirmed SMS detection isn't silently lost
   // just because the native side already drained it into this queue exactly once.
   useEffect(() => {
-    localStorage.setItem(SMS_QUEUE_STORAGE_KEY, JSON.stringify(smsQueue));
-  }, [smsQueue]);
+    let live = true;
+    loadSmsQueue<PendingSmsTransaction>()
+      .catch(err => { console.error('Failed to restore the saved SMS queue', err); return []; })
+      .then(saved => {
+        if (!live) return;
+        if (saved.length) {
+          setSmsQueue(prev => {
+            const seen = new Set(prev.map(smsQueueEntryKey));
+            return [...saved.filter(tx => !seen.has(smsQueueEntryKey(tx))), ...prev];
+          });
+        }
+        setSmsQueueRestored(true);
+      });
+    return () => { live = false; };
+  }, []);
+
+  useEffect(() => {
+    if (smsQueueRestored) void saveSmsQueue(smsQueue);
+  }, [smsQueue, smsQueueRestored]);
 
   // The drag-reorder maths requires each day's `order` to be a gap-free,
   // duplicate-free 0..N-1 run with every linked group's legs on adjacent indices.
@@ -2510,7 +2522,7 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
     localStorage.removeItem(LOCAL_STORAGE_KEY);
     // Unconfirmed SMS detections hold the message text: a wipe that left them would keep exactly the
     // data the privacy policy promises is gone.
-    localStorage.removeItem(SMS_QUEUE_STORAGE_KEY);
+    clearSmsQueue();
     clearChatHistory();   // Ask Vault chats can quote finances — wipe them too.
     setData({ user: { id: 'default', name: 'spendvault user', biometricsEnabled: false }, accounts: [], transactions: [], cashbackStatements: [], categories: DEFAULT_CATEGORIES, tags: DEFAULT_TAGS, customAccountTypes: DEFAULT_CUSTOM_ACCOUNT_TYPES, theme: 'dark' });
     window.location.reload();

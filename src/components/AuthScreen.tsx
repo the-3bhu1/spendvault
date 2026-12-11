@@ -254,7 +254,7 @@ export default function AuthScreen() {
     }
 
     // Fallback/Simulation for Browser or failed native prompt
-    if (!Capacitor.isNativePlatform()) {
+    if (!Capacitor.isNativePlatform() && import.meta.env.DEV) {
       setIsBiometricPromptVisible(true);
       setTimeout(() => {
         setAuthenticated(true);

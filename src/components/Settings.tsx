@@ -398,7 +398,7 @@ export default function Settings() {
       } catch (err) {
         console.error('Biometric verification failed:', err);
       }
-    } else {
+    } else if (import.meta.env.DEV) {
       // Simulation for Browser
       setConfirmConfig({
         title: "Simulation",
