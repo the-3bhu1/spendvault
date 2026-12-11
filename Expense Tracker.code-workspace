@@ -5,6 +5,7 @@
 		}
 	],
 	"settings": {
+		"java.import.gradle.enabled": false,
 		"java.configuration.updateBuildConfiguration": "automatic"
 		// The Gradle Build Server is back on its default. It runs Gradle on the Java extension's bundled
 		// JRE 25, which Gradle 8.13 could not run on ("Type T not present" on :app:outgoingVariants); the
