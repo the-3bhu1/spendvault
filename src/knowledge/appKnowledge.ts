@@ -1273,18 +1273,11 @@ can tap "Restore from backup" on the first step to import an existing backup fil
   SMS auto-log keeps working in the background.
 
 # This assistant (Ask Vault)
-Mostly read-only: it explains the app and reports on your data, and cannot edit or delete anything.
-The one exception is contract-note import: tap the paperclip in the Ask Vault input to attach a broker
-contract note (image or PDF, e.g. Groww/Zerodha style). It parses the buy and sell trades and allocates
-the pooled charges (brokerage/STT/GST/stamp duty) across them, then lets you review/edit the rows, pick
-the stock account (or create one for a buy), and log them. Buys are logged as stock buys; sells are
-logged exactly like a Sell from the transaction log: each sell row must point at a holding you already
-have, shows the shares held on the note's date, the cost basis, what you received and the realized P&L,
-and won't log more shares than you held. Buys on the same note count towards what a sell can take. This needs
+Read-only: it explains the app and reports on your data, and cannot add, edit or delete anything.
+It can't read attached files or photos; log stock buys and sells from the transaction log. This needs
 the Gemini key. It's opt-in (Settings → AI Features), and the first time you open it you must tap
 "Enable & continue" to consent. It sends a summary of your finances plus your question to Gemini to
-answer; card numbers, CVVs and the PIN are never sent. An attached contract note goes to Gemini
-whole, including the name, PAN and address printed on it.
+answer; card numbers, CVVs and the PIN are never sent.
 - Report an answer: every answer has a small "Report" link under it. It opens your email app with a
   report to the developer, prefilled with the question and the answer — edit it, say what was wrong
   (offensive, harmful or inaccurate), and send. Nothing is sent until you send that email.

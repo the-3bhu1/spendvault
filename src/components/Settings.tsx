@@ -2451,8 +2451,7 @@ export default function Settings() {
             <span className="text-xs text-muted">
               An in-app assistant that answers questions about your finances and how SpendVault works. When on, a
               summary of your accounts and transactions (plus the question) is sent to Gemini to answer. Card numbers,
-              CVVs, bank account numbers, MPINs and your PIN are never sent. A contract note you attach is sent
-              whole, including the name, PAN and address printed on it. Requires the key above.
+              CVVs, bank account numbers, MPINs and your PIN are never sent. Requires the key above.
             </span>
             <div className="flex justify-between row-with-action align-center">
               <span className="text-sm font-bold">{data.user?.aiAssistant ? 'Enabled' : 'Disabled'}</span>

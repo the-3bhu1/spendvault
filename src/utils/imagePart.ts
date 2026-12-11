@@ -1,4 +1,4 @@
-// Shared by Ask Vault (contract notes) and the gift card voucher scan.
+// Used by the gift card voucher scan.
 // Downscales an image client-side before base64-encoding (canvas resize to ~2000px long edge,
 // JPEG ~85%) — guards payload size/latency for a full-res phone photo, not just a screenshot.
 // PDFs pass through as-is (Gemini handles them natively as inlineData).

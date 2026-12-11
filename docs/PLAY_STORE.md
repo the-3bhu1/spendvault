@@ -75,7 +75,7 @@ than relying on an exemption.
 | Messages → SMS or MMS | Yes | No | Yes | App functionality | AI SMS filter sends a detected alert's text to Gemini |
 | Financial info → Other financial info | Yes | No | Yes | App functionality | Ask Vault sends a summary of finances to Gemini |
 | App activity → Other user-generated content | Yes | No | Yes | App functionality | Ask Vault questions |
-| Files and docs | Yes | No | Yes | App functionality | Contract-note image or PDF sent to Gemini |
+| Photos and videos → Photos | Yes | No | Yes | App functionality | Gift card voucher photo sent to Gemini, if the user picks "Use Gemini" |
 
 - Answer **"No"** to "processed ephemerally": Google's terms, not ours, govern what Gemini keeps.
 - **Shared: No.** Gemini acts as a service the user directs with their own key. If you would rather
