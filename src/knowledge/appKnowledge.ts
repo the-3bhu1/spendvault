@@ -1126,9 +1126,9 @@ row, half the width each, rather than stacking. The merchant
 name parsed out of the SMS becomes the transaction's description (kept in the bank's original casing);
 the bank's safety footer (helpline numbers, "if not done by you…") and your own account number ("Ac XX1234")
 are never taken as the merchant.
-That preview queue is saved on-device so it survives closing/restarting the app, but it is device-local
-and is deliberately NOT included in a backup/export — confirm or discard pending items before restoring
-a backup elsewhere.
+That preview queue is saved on-device, encrypted with a key that never leaves the phone, so it survives
+closing/restarting the app but is device-local: it is deliberately NOT included in a backup/export and
+does not carry over to a new phone — confirm or discard pending items before restoring a backup elsewhere.
 
 # Profile & appearance
 - Tapping the avatar in Settings → User Details opens a sheet to view, change or remove the photo
@@ -1198,11 +1198,12 @@ can tap "Restore from backup" on the first step to import an existing backup fil
   - "Share Directly" only hands the file to the OS share sheet. NOTHING is saved to the device:
     whether a copy survives depends on the app picked (Files or a cloud app keeps one, a messaging
     app just sends it). The screen says "Backup shared!" and offers "Save to Device".
-  - (Advanced) copy it to the clipboard as an encrypted code (starts with SV_ENC_).
+  - "Alternative: Copy Backup Code" (collapsed, at the bottom) copies it to the clipboard as an encrypted code
+    (starts with SV_ENC_), for when saving a file doesn't work.
   - If the direct save fails, the app says so and falls back to the share sheet.
   Field names are minified to shrink the file.
-- Import: Settings → Import Data — restore from a backup file or by pasting a copied code. Importing
-  OVERWRITES current data.
+- Import: Settings → Import Data — restore from a backup file, or paste a copied code under "Alternative:
+  Paste Backup Code". Importing OVERWRITES current data.
 - Sample data is only ever loaded by the guided tours and cleared when they end — there is no manual
   "load demo data" button.
 - Wipe data: Settings → Wipe Data → "delete forever" button clears all accounts, transactions, and settings after confirmation.

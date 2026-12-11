@@ -801,8 +801,9 @@ export default function Settings() {
   const [importPreview, setImportPreview] = useState<{ txCount: number; accountCount: number; sizeKb: string; raw: string; encrypted: boolean } | null>(null);
   const { askPassphrase, passphraseDialog } = usePassphrasePrompt();
   const [importError, setImportError] = useState<string | null>(null);
-  /* One collapse flag PER SCREEN. Export's "Advanced (Clipboard)" and Import's "Advanced (Paste
-   * Code)" are different panels on different sub-views, and they shared a single flag: opening the
+  /* One collapse flag PER SCREEN. Export's "Alternative: Copy Backup Code" and Import's
+   * "Alternative: Paste Backup Code" are different panels on different sub-views, and they shared a
+   * single flag: opening the
    * clipboard fallback on Export left Import's paste box hanging open the next time you went there,
    * and collapsing either one closed the other behind your back. Both are legacy escape hatches most
    * people never open, so the shared state read as the panel remembering a decision made somewhere
@@ -1854,12 +1855,12 @@ export default function Settings() {
                 }
               }}
             >
-              <span className="text-xs font-bold uppercase" style={{ letterSpacing: '1px' }}>Advanced (Clipboard)</span>
+              <span className="text-xs font-bold uppercase" style={{ letterSpacing: '1px' }}>Alternative: Copy Backup Code</span>
               <ChevronDown size={16} style={{ transform: showExportAdvanced ? 'rotate(180deg)' : 'none', transition: '0.2s' }} />
             </button>
             {showExportAdvanced && (
               <div className="flex-col gap-2">
-                <p className="text-xs text-muted">Legacy option: copies an encrypted backup code to the clipboard. Use only if file export is unavailable.</p>
+                <p className="text-xs text-muted">Copies an encrypted backup code to the clipboard. Use it only if saving a file doesn't work.</p>
                 <button className="btn btn-secondary w-100 flex align-center justify-center" style={{ padding: '0.9rem 1.5rem', minHeight: '48px' }} onClick={handleCopyBackup}>
                   <Clipboard size={18} style={backupActionIconStyle} /> <span>Copy to Clipboard</span>
                 </button>
@@ -1945,12 +1946,12 @@ export default function Settings() {
               style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 0 }}
               onClick={() => setShowImportAdvanced(v => !v)}
             >
-              <span className="text-xs font-bold uppercase" style={{ letterSpacing: '1px' }}>Advanced (Paste Code)</span>
+              <span className="text-xs font-bold uppercase" style={{ letterSpacing: '1px' }}>Alternative: Paste Backup Code</span>
               <ChevronDown size={16} style={{ transform: showImportAdvanced ? 'rotate(180deg)' : 'none', transition: '0.2s' }} />
             </button>
             {showImportAdvanced && (
               <div className="flex-col gap-2">
-                <p className="text-xs text-muted">Paste a Base64 or JSON backup code if you don't have a file.</p>
+                <p className="text-xs text-muted">Paste the encrypted backup code (it starts with SV_ENC_) if you don't have a file.</p>
                 <textarea
                   className="input-field text-xs"
                   style={{ minHeight: '140px', fontFamily: 'monospace', fontSize: '11px', background: 'var(--bg-color)', color: 'var(--text-primary)', padding: '0.75rem' }}
