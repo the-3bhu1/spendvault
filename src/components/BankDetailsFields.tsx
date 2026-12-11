@@ -185,7 +185,7 @@ export default function BankDetailsFields({ account, setAccount, errors, clearEr
           value={bd.notes || ''}
           onChange={e => set('notes', e.target.value)}
           rows={3}
-          style={{ width: '100%', boxSizing: 'border-box', minHeight: '84px', padding: '0.75rem', resize: 'vertical', fontFamily: 'inherit', lineHeight: 1.4 }}
+          style={{ width: '100%', boxSizing: 'border-box', minHeight: '84px', padding: '0.75rem', resize: 'vertical', lineHeight: 1.4 }}
         />
       ))}
 
