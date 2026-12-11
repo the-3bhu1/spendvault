@@ -1950,7 +1950,7 @@ export default function Settings() {
             </button>
             {showImportAdvanced && (
               <div className="flex-col gap-2">
-                <p className="text-xs text-muted">Paste a Base64 or JSON backup code if you don't have a file.</p>
+                <p className="text-xs text-muted">Paste the encrypted backup code (it starts with SV_ENC_) if you don't have a file.</p>
                 <textarea
                   className="input-field text-xs"
                   style={{ minHeight: '140px', fontFamily: 'monospace', fontSize: '11px', background: 'var(--bg-color)', color: 'var(--text-primary)', padding: '0.75rem' }}
