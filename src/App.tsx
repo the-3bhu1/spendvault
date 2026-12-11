@@ -1,25 +1,14 @@
-import { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import { lazy, Suspense, useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { Home, Wallet, ReceiptText, Users, Sparkles, LayoutGrid, ChevronRight, Calendar, HandCoins, LogOut, MessageSquare, X } from 'lucide-react';
 import Dashboard from './components/Dashboard';
 import Accounts from './components/Accounts';
 import Transactions, { type TransactionsFilterRequest } from './components/Transactions';
-import Settings from './components/Settings';
-import Splits from './components/Splits';
 import SplashScreen from './components/SplashScreen';
-import Insights from './components/Insights';
 import TransparentLogo from './components/TransparentLogo';
 import ProfileAvatar from './components/ProfileAvatar';
-import UpcomingBills from './components/UpcomingBills';
-import Debts from './components/Debts';
-import { Wealth } from './components/Wealth';
-import CreditCards from './components/CreditCards';
-import AskVault from './components/AskVault';
 
 import { useFinance } from './FinanceContext';
 import AuthScreen from './components/AuthScreen';
-import OnboardingScreen from './components/OnboardingScreen';
-import AccountStatement from './components/AccountStatement';
-import AppTour from './components/AppTour';
 import BillAlertBanner from './components/BillAlertBanner';
 import GiftCardExpiryBanner from './components/GiftCardExpiryBanner';
 import { UpdatePrompt } from './components/UpdatePrompt';
@@ -28,6 +17,35 @@ import type { Account } from './types';
 import SmsReader from './services/SmsService';
 import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
+
+const screenLoaders = {
+  settings: () => import('./components/Settings'),
+  splits: () => import('./components/Splits'),
+  insights: () => import('./components/Insights'),
+  bills: () => import('./components/UpcomingBills'),
+  debts: () => import('./components/Debts'),
+  wealth: () => import('./components/Wealth').then(m => ({ default: m.Wealth })),
+  cards: () => import('./components/CreditCards'),
+  askVault: () => import('./components/AskVault'),
+  onboarding: () => import('./components/OnboardingScreen'),
+  statement: () => import('./components/AccountStatement'),
+  tour: () => import('./components/AppTour'),
+};
+const Settings = lazy(screenLoaders.settings);
+const Splits = lazy(screenLoaders.splits);
+const Insights = lazy(screenLoaders.insights);
+const UpcomingBills = lazy(screenLoaders.bills);
+const Debts = lazy(screenLoaders.debts);
+const Wealth = lazy(screenLoaders.wealth);
+const CreditCards = lazy(screenLoaders.cards);
+const AskVault = lazy(screenLoaders.askVault);
+const OnboardingScreen = lazy(screenLoaders.onboarding);
+const AccountStatement = lazy(screenLoaders.statement);
+const AppTour = lazy(screenLoaders.tour);
+
+const preloadScreens = () => {
+  for (const load of Object.values(screenLoaders)) load().catch(() => {});
+};
 
 export type Tab = 'dashboard' | 'accounts' | 'transactions' | 'insights' | 'settings' | 'splits' | 'bills' | 'debts' | 'wealth' | 'cards';
 
@@ -306,13 +324,20 @@ function App() {
   // without ever setting a PIN. The lock screen still only appears when a PIN exists.
   const needsOnboarding = !data.user?.onboarded;
   const needsAuth = data.user?.pinHash && !isAuthenticated;
+  const showsMainUi = !showSplash && !needsOnboarding && !needsAuth;
+
+  useEffect(() => {
+    if (!showsMainUi) return;
+    const timer = window.setTimeout(preloadScreens, 1500);
+    return () => window.clearTimeout(timer);
+  }, [showsMainUi]);
 
   if (showSplash) {
     return <SplashScreen />;
   }
 
   if (needsOnboarding) {
-    return <OnboardingScreen />;
+    return <Suspense fallback={null}><OnboardingScreen /></Suspense>;
   }
 
   if (needsAuth) {
@@ -481,6 +506,7 @@ function App() {
           </div>
         )}
 
+        <Suspense fallback={null}>
         {activeTab === 'wealth' && <div className="fade-in" style={{ height: '100%' }}><Wealth onExit={() => setActiveTab('dashboard')} onViewAccountTransactions={openTransactionsFor} /></div>}
         {activeTab === 'cards' && <div className="fade-in" style={{ height: '100%' }}><CreditCards onExit={() => setActiveTab('dashboard')} onViewStatement={(acc, cycle) => setSelectedAccountForStatement({ account: acc, cycle })} onViewCardTransactions={openTransactionsFor} /></div>}
         {activeTab === 'insights' && <div className="fade-in"><Insights /></div>}
@@ -491,8 +517,10 @@ function App() {
         {activeTab === 'splits' && <div className="fade-in" style={{ height: '100%' }}><Splits /></div>}
         {activeTab === 'bills' && <div className="fade-in"><UpcomingBills /></div>}
         {activeTab === 'debts' && <div className="fade-in"><Debts /></div>}
+        </Suspense>
       </main>
 
+      <Suspense fallback={null}>
       {selectedAccountForStatement && (
         <AccountStatement account={selectedAccountForStatement.account} initialCycle={selectedAccountForStatement.cycle} transactions={data.transactions} onClose={() => setSelectedAccountForStatement(null)} />
       )}
@@ -505,6 +533,7 @@ function App() {
           isDemo={!!activeTour}
         />
       )}
+      </Suspense>
 
       {/* Bottom Navigation */}
       {/* Hidden while the on-screen keyboard is up: Android shrinks the WebView for it, so the
@@ -582,6 +611,7 @@ function App() {
           so the vault is already unlocked. Gating on `isAuthenticated` instead meant users without
           a PIN — who never pass through AuthScreen, so the flag stays false forever — never saw a
           single feature tour. */}
+      <Suspense fallback={null}>
       {activeTour && (
         <AppTour
           tourType={activeTour}
@@ -593,6 +623,7 @@ function App() {
           setIsAskVaultOpen={setIsAskVaultOpen}
         />
       )}
+      </Suspense>
     </div>
   );
 }
