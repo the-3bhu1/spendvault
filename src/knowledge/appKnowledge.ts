@@ -1126,9 +1126,9 @@ row, half the width each, rather than stacking. The merchant
 name parsed out of the SMS becomes the transaction's description (kept in the bank's original casing);
 the bank's safety footer (helpline numbers, "if not done by you…") and your own account number ("Ac XX1234")
 are never taken as the merchant.
-That preview queue is saved on-device so it survives closing/restarting the app, but it is device-local
-and is deliberately NOT included in a backup/export — confirm or discard pending items before restoring
-a backup elsewhere.
+That preview queue is saved on-device, encrypted with a key that never leaves the phone, so it survives
+closing/restarting the app but is device-local: it is deliberately NOT included in a backup/export and
+does not carry over to a new phone — confirm or discard pending items before restoring a backup elsewhere.
 
 # Profile & appearance
 - Tapping the avatar in Settings → User Details opens a sheet to view, change or remove the photo
