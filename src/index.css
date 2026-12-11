@@ -2620,29 +2620,6 @@ tr:hover td {
 }
 .askvault-input:focus { border-color: var(--accent); }
 
-.askvault-attach {
-  flex-shrink: 0;
-  width: 44px;
-  height: 44px;
-  background: var(--bg-hover);
-  color: var(--text-primary);
-  border: 1px solid var(--border-color);
-  border-radius: 4px;
-  box-shadow: 3px 3px 0 #000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: transform 0.15s cubic-bezier(0.2, 0, 0, 1), box-shadow 0.15s cubic-bezier(0.2, 0, 0, 1), border-color 0.2s, opacity 0.2s;
-  outline: none !important;
-  -webkit-tap-highlight-color: transparent !important;
-}
-@media (hover: hover) {
-  .askvault-attach:hover:not(:disabled) { transform: translate(-1px, -1px); box-shadow: 4px 4px 0 #000; border-color: var(--text-secondary); }
-}
-.askvault-attach:active:not(:disabled) { transform: translate(3px, 3px); box-shadow: 0 0 0 #000; }
-.askvault-attach:disabled { opacity: 0.4; cursor: not-allowed; box-shadow: none; }
-
 .askvault-send {
   flex-shrink: 0;
   width: 44px;
