@@ -1,0 +1,133 @@
+import { describe, it, expect } from 'vitest';
+import { statsAmount } from '../utils';
+import { minifyPayload, expandPayload } from './backupCodec';
+import {
+  walletCostPool, discountFromPool, suggestGiftCardDiscount, giftCardSavingsIn, earnsGiftCardDiscount, poolDiscountRate,
+} from './GiftCardDiscountService';
+import { resolveRewardLegPlan } from './RewardLegService';
+import type { Account, Transaction } from '../types';
+
+const wallet: Account = { id: 'w', name: 'Myntra Wallet', type: 'e_wallet', openingBalances: { '2026-11': 0 } };
+
+const row = (over: Partial<Transaction>): Transaction => ({
+  id: Math.random().toString(36).slice(2), accountId: 'w', amount: 0, date: '2026-12-01',
+  description: 'row test', type: 'debit', category: 'Shopping', isRecurring: false, ...over,
+} as Transaction);
+
+const load = (date: string, value: number, paid: number) =>
+  row({ date, type: 'credit', category: 'Transfer', amount: value, counterpartAmount: paid });
+
+describe('gift card discount', () => {
+  it('prices a ₹500 card bought for ₹480 at 4% off', () => {
+    const pool = walletCostPool(wallet, [load('2026-12-01', 500, 480)], '2026-12-02');
+    expect(pool).toEqual({ value: 500, cost: 480 });
+    expect(discountFromPool(pool, 500)).toBe(20);
+    expect(discountFromPool(pool, 300)).toBe(12);
+  });
+
+  it('counts a load made the same day as the spend', () => {
+    expect(suggestGiftCardDiscount({ account: wallet, transactions: [load('2026-12-01', 500, 480)], date: '2026-12-01', amount: 500 })).toBe(20);
+  });
+
+  it('only discounts the part of a spend the balance covers', () => {
+    const pool = walletCostPool(wallet, [load('2026-12-01', 500, 480)], '2026-12-02');
+    expect(discountFromPool(pool, 800)).toBe(20);
+  });
+
+  it('blends cards bought at different discounts into one rate', () => {
+    const txs = [load('2026-12-01', 500, 480), load('2026-12-02', 1000, 940)];
+    const pool = walletCostPool(wallet, txs, '2026-12-03');
+    expect(pool).toEqual({ value: 1500, cost: 1420 });
+    expect(discountFromPool(pool, 300)).toBe(16);
+  });
+
+  it('keeps the rate as the balance is spent, and empties with it', () => {
+    const txs = [load('2026-12-01', 500, 480), row({ date: '2026-12-02', amount: 300 })];
+    const pool = walletCostPool(wallet, txs, '2026-12-03');
+    expect(pool.value).toBe(200);
+    expect(poolDiscountRate(pool)).toBeCloseTo(0.04);
+    const spentOut = walletCostPool(wallet, [...txs, row({ date: '2026-12-03', amount: 200 })], '2026-12-04');
+    expect(spentOut).toEqual({ value: 0, cost: 0 });
+  });
+
+  it('counts refunds and cashback at full value', () => {
+    const txs = [
+      load('2026-12-01', 500, 480),
+      row({ date: '2026-12-02', type: 'credit', category: 'Refunds', amount: 500 }),
+    ];
+    expect(discountFromPool(walletCostPool(wallet, txs, '2026-12-03'), 1000)).toBe(20);
+  });
+
+  it('never prices a balance above its value when a transfer charged a fee', () => {
+    expect(suggestGiftCardDiscount({ account: wallet, transactions: [load('2026-12-01', 197, 200)], date: '2026-12-02', amount: 197 })).toBe(0);
+  });
+
+  it('leaves the row being edited out of its own pool', () => {
+    const spend = row({ id: 'me', date: '2026-12-01', amount: 500 });
+    const txs = [load('2026-12-01', 500, 480), spend];
+    expect(suggestGiftCardDiscount({ account: wallet, transactions: txs, date: '2026-12-02', amount: 500 })).toBe(0);
+    expect(suggestGiftCardDiscount({ account: wallet, transactions: txs, date: '2026-12-02', amount: 500, excludeIds: new Set(['me']) })).toBe(20);
+  });
+
+  it('only applies to spends from a wallet or gift card', () => {
+    expect(earnsGiftCardDiscount(wallet, { type: 'debit', category: 'Shopping' })).toBe(true);
+    expect(earnsGiftCardDiscount({ type: 'gift_card' }, { type: 'debit', category: 'Food' })).toBe(true);
+    expect(earnsGiftCardDiscount(wallet, { type: 'debit', category: 'Transfer' })).toBe(false);
+    expect(earnsGiftCardDiscount(wallet, { type: 'credit', category: 'Shopping' })).toBe(false);
+    expect(earnsGiftCardDiscount({ type: 'bank_account' }, { type: 'debit', category: 'Shopping' })).toBe(false);
+    expect(suggestGiftCardDiscount({ account: { ...wallet, type: 'bank_account' }, transactions: [load('2026-12-01', 500, 480)], date: '2026-12-02', amount: 500 })).toBe(0);
+  });
+
+  it('takes the discount out of Spends', () => {
+    expect(statsAmount({ amount: 500, giftCardDiscount: 20 })).toBe(480);
+    expect(statsAmount({ amount: 1000, excludeFromStats: true, excludedAmount: 750, giftCardDiscount: 40 })).toBe(210);
+    expect(statsAmount({ amount: 500, excludeFromStats: true, giftCardDiscount: 20 })).toBe(0);
+    expect(statsAmount({ amount: 500 })).toBe(500);
+  });
+
+  it('totals the month\'s savings from spends only', () => {
+    expect(giftCardSavingsIn([
+      row({ amount: 500, giftCardDiscount: 20 }),
+      row({ amount: 300, giftCardDiscount: 12.5 }),
+      row({ amount: 100, category: 'Transfer', giftCardDiscount: 4 }),
+      row({ amount: 200, excludeFromStats: true, giftCardDiscount: 8 }),
+      row({ amount: 200, excludeFromStats: true, excludedAmount: 190, giftCardDiscount: 8 }),
+    ])).toBe(40.5);
+  });
+
+  it('survives a backup round trip', () => {
+    const payload = { transactions: [row({ id: 'x', amount: 500, giftCardDiscount: 20 })] };
+    const restored = expandPayload(minifyPayload(payload)) as typeof payload;
+    expect(restored.transactions[0].giftCardDiscount).toBe(20);
+  });
+});
+
+describe('gift card discount on a split leg', () => {
+  const bank: Account = { id: 'bank1', name: 'Canara', type: 'bank_account', openingBalances: {} };
+  const accounts = [wallet, bank];
+  const gcLoad = load('2026-12-01', 500, 480);
+  const anchor = row({
+    id: 'anchor', accountId: 'bank1', date: '2026-12-05', amount: 100, rewardUsed: 300, rewardUsedAccountId: 'w',
+    rewardSplits: [{ accountId: 'w', amount: 300, legId: 'leg' }], linkedTransactionIds: ['leg'],
+  });
+  const leg = row({ id: 'leg', accountId: 'w', date: '2026-12-05', amount: 300, linkedTransactionIds: ['anchor'] });
+
+  it('works the discount out when the leg has none yet', () => {
+    const { syncs } = resolveRewardLegPlan({ anchor, storedAnchor: anchor, transactions: [gcLoad, anchor, leg], accounts });
+    expect(syncs[0].patch.giftCardDiscount).toBe(12);
+  });
+
+  it('keeps a stored discount while the leg is unchanged, and redoes it when the amount moves', () => {
+    const kept = resolveRewardLegPlan({ anchor, storedAnchor: anchor, transactions: [gcLoad, anchor, { ...leg, giftCardDiscount: 5 }], accounts });
+    expect(kept.syncs[0].patch.giftCardDiscount).toBe(5);
+    const raised = { ...anchor, amount: 0, rewardUsed: 400, rewardSplits: [{ accountId: 'w', amount: 400, legId: 'leg' }] };
+    const moved = resolveRewardLegPlan({ anchor: raised, storedAnchor: anchor, transactions: [gcLoad, anchor, { ...leg, giftCardDiscount: 5 }], accounts });
+    expect(moved.syncs[0].patch.giftCardDiscount).toBe(16);
+  });
+
+  it('gives a CC payment leg none', () => {
+    const cc = { ...anchor, category: 'CC Payment' };
+    const { syncs } = resolveRewardLegPlan({ anchor: cc, storedAnchor: cc, transactions: [gcLoad, cc, leg], accounts });
+    expect(syncs[0].patch.giftCardDiscount).toBeUndefined();
+  });
+});

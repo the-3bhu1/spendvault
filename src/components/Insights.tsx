@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { useFinance } from '../FinanceContext';
-import { formatCurrency, formatDateString, getCurrentMonthStr, STATS_EXCLUDED_CATEGORIES, CATEGORY_PALETTE, ACCOUNT_PALETTE, getDistinctChartColors, isCountableTransaction, accountNameOf } from '../utils';
+import { formatCurrency, formatDateString, getCurrentMonthStr, STATS_EXCLUDED_CATEGORIES, statsAmount, CATEGORY_PALETTE, ACCOUNT_PALETTE, getDistinctChartColors, isCountableTransaction, accountNameOf } from '../utils';
 import { TrendingUp, TrendingDown, Star, Trophy, Calendar, ArrowUpRight, ArrowDownRight, Zap, Activity, Hash, Target, Pencil, Trash2, Check, X } from 'lucide-react';
 
 
@@ -9,6 +9,7 @@ import RollingNumber from './RollingNumber';
 import type { Transaction } from '../types';
 import { CustomPicker } from './CustomPicker';
 import { NumericInput } from './NumericInput';
+import { giftCardSavingsIn } from '../services/GiftCardDiscountService';
 
 
 
@@ -116,6 +117,7 @@ export default function Insights() {
   const insights = useMemo<{
     displayMonth: string;
     totalSpend: number;
+    giftCardSavings: number;
     totalIncome: number;
     prevSpend: number;
     topCategory: { name: string; amount: number } | null;
@@ -154,7 +156,7 @@ export default function Insights() {
       txs.forEach(t => {
         const isSystemType = SYSTEM_SPEND_CATEGORIES.has(t.category.toLowerCase());
         if (isSystemType) return;
-        const effectiveAmount = t.amount - (t.excludedAmount || (t.excludeFromStats ? t.amount : 0));
+        const effectiveAmount = statsAmount(t);
 
         if (t.type === 'debit' && !isSystemType) {
           spend += effectiveAmount;
@@ -166,7 +168,7 @@ export default function Insights() {
             acc[label] = (acc[label] || 0) + effectiveAmount;
             if (!HIGHLIGHT_EXCLUDED_CATEGORIES.has(t.category.toLowerCase())) {
               catHighlight[t.category] = (catHighlight[t.category] || 0) + effectiveAmount;
-              if (!biggest || effectiveAmount > (biggest.amount - (biggest.excludedAmount || (biggest.excludeFromStats ? biggest.amount : 0)))) biggest = t;
+              if (!biggest || effectiveAmount > statsAmount(biggest)) biggest = t;
             }
           }
         } else if (t.type === 'credit') {
@@ -188,16 +190,16 @@ export default function Insights() {
       const d = new Date(t.date).getDay();
       const isSystemType = SYSTEM_SPEND_CATEGORIES.has(t.category.toLowerCase());
       if (isSystemType) return false;
-      const effectiveAmount = t.amount - (t.excludedAmount || (t.excludeFromStats ? t.amount : 0));
+      const effectiveAmount = statsAmount(t);
       return (d === 0 || d === 6) && t.type === 'debit' && effectiveAmount > 0;
-    }).reduce((s, t) => s + (t.amount - (t.excludedAmount || (t.excludeFromStats ? t.amount : 0))), 0);
+    }).reduce((s, t) => s + statsAmount(t), 0);
 
     const recurringSpend = monthTxs.filter(t => {
       const isSystemType = SYSTEM_SPEND_CATEGORIES.has(t.category.toLowerCase());
       if (isSystemType) return false;
-      const effectiveAmount = t.amount - (t.excludedAmount || (t.excludeFromStats ? t.amount : 0));
+      const effectiveAmount = statsAmount(t);
       return t.isRecurring && t.type === 'debit' && effectiveAmount > 0;
-    }).reduce((s, t) => s + (t.amount - (t.excludedAmount || (t.excludeFromStats ? t.amount : 0))), 0);
+    }).reduce((s, t) => s + statsAmount(t), 0);
 
     const [y, m] = selectedMonth.split('-').map(Number);
     const daysInMonth = new Date(y, m, 0).getDate();
@@ -207,7 +209,7 @@ export default function Insights() {
       if (t.type !== 'debit') return;
       const isSystemType = SYSTEM_SPEND_CATEGORIES.has(t.category.toLowerCase());
       if (isSystemType) return;
-      const effectiveAmount = t.amount - (t.excludedAmount || (t.excludeFromStats ? t.amount : 0));
+      const effectiveAmount = statsAmount(t);
       if (effectiveAmount <= 0) return;
       (t.tags || []).forEach(tag => {
         tagSpend[tag] = (tagSpend[tag] || 0) + effectiveAmount;
@@ -217,6 +219,7 @@ export default function Insights() {
     return {
       displayMonth,
       totalSpend: currentStats.spend,
+      giftCardSavings: giftCardSavingsIn(monthTxs.filter(t => !SYSTEM_SPEND_CATEGORIES.has(t.category.toLowerCase()))),
       totalIncome: currentStats.income,
       prevSpend: prevStats.spend,
       topCategory: topCategory ? { name: topCategory[0], amount: topCategory[1] } : null,
@@ -236,10 +239,10 @@ export default function Insights() {
         const dayTxs = monthTxs.filter(t => {
           const isSystemType = SYSTEM_SPEND_CATEGORIES.has(t.category.toLowerCase());
           if (isSystemType) return false;
-          const effectiveAmount = t.amount - (t.excludedAmount || (t.excludeFromStats ? t.amount : 0));
+          const effectiveAmount = statsAmount(t);
           return t.date === dStr && t.type === 'debit' && effectiveAmount > 0;
         });
-        const spend = dayTxs.reduce((s, t) => s + (t.amount - (t.excludedAmount || (t.excludeFromStats ? t.amount : 0))), 0);
+        const spend = dayTxs.reduce((s, t) => s + statsAmount(t), 0);
         let state = '';
         if (spend > 0) {
           state = spend > (currentStats.spend / daysInMonth) * 1.5 ? 'heavy' : 'active';
@@ -258,7 +261,7 @@ export default function Insights() {
       const spend = txs.reduce((s, t) => {
         const isSystemType = SYSTEM_SPEND_CATEGORIES.has(t.category.toLowerCase());
         if (isSystemType) return s;
-        const effectiveAmount = t.amount - (t.excludedAmount || (t.excludeFromStats ? t.amount : 0));
+        const effectiveAmount = statsAmount(t);
         return (t.type === 'debit' && effectiveAmount > 0) ? s + effectiveAmount : s;
       }, 0);
       return {
@@ -395,6 +398,11 @@ export default function Insights() {
                )}
              </div>
              <h3 className="text-serif" style={{ fontSize: '2.5rem', fontWeight: 800, margin: '0.5rem 0' }}>{formatCurrency(insights.totalSpend)}</h3>
+             {insights.giftCardSavings > 0 && (
+               <p className="text-mono text-xs text-secondary font-bold">
+                 GIFT CARD SAVINGS: {formatCurrency(insights.giftCardSavings)}
+               </p>
+             )}
           </div>
 
           <div className="card flex-col gap-4">
@@ -945,7 +953,7 @@ export default function Insights() {
           {Object.keys(insights.tagSpend).length > 0 && (() => {
             const tagEntries = Object.entries(insights.tagSpend).sort((a, b) => b[1] - a[1]);
             const maxTagSpend = tagEntries[0]?.[1] || 1;
-            const totalTagged = insights.monthTxs.filter(t => t.type === 'debit' && (t.tags || []).length > 0 && !SYSTEM_SPEND_CATEGORIES.has(t.category.toLowerCase())).reduce((s, t) => s + (t.amount - (t.excludedAmount || (t.excludeFromStats ? t.amount : 0))), 0);
+            const totalTagged = insights.monthTxs.filter(t => t.type === 'debit' && (t.tags || []).length > 0 && !SYSTEM_SPEND_CATEGORIES.has(t.category.toLowerCase())).reduce((s, t) => s + statsAmount(t), 0);
 
             return (
               // order:-1 lifts this card to the top of the grid so it sits directly below Spend Trends.

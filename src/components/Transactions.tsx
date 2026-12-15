@@ -4,7 +4,7 @@ import { format } from 'date-fns';
 import { useFinance } from '../FinanceContext';
 import { ScrollToTopButton } from './ScrollToTopButton';
 import type { Transaction, TransactionType, Account, InvestmentKind } from '../types';
-import { formatCurrency, formatAmount, formatDateString, getCurrentMonthStr, isStatsExcludedCategory, isInvestmentCategory, INVESTMENT_KIND_OPTIONS, investmentKindLabel, getInvestmentKind, isCountableTransaction, isExternalRewardSource, isPointsDenominated, getRewardSplits, rewardSplitAnchorOf, rewardSplitOfLeg, rewardSplitTotal, rewardSplitGross, accountNameOf, linkedGroupOf, applyVisibleReorder, dayOrderUpdates, sortDayByOrder } from '../utils';
+import { formatCurrency, formatAmount, formatDateString, getCurrentMonthStr, isStatsExcludedCategory, statsAmount, isInvestmentCategory, INVESTMENT_KIND_OPTIONS, investmentKindLabel, getInvestmentKind, isCountableTransaction, isExternalRewardSource, isPointsDenominated, getRewardSplits, rewardSplitAnchorOf, rewardSplitOfLeg, rewardSplitTotal, rewardSplitGross, accountNameOf, linkedGroupOf, applyVisibleReorder, dayOrderUpdates, sortDayByOrder } from '../utils';
 import { Wallet, ArrowRightLeft, Calendar, Activity, X, Search, Smartphone, ChevronRight, ChevronDown, Hash, Shapes, Layers, Sparkles, Loader2, Filter } from 'lucide-react';
 import { CustomPicker } from './CustomPicker';
 import ConfirmDialog from './ConfirmDialog';
@@ -286,6 +286,11 @@ function TransactionRow({ tx, acc, isFirst, isLast, onEdit, onDelete, onMoveBy, 
                   </span>
                 ) : null;
               })()}
+              {(tx.giftCardDiscount ?? 0) > 0 && tx.type === 'debit' && (
+                <span className="metric-pill truncate" style={{ flexShrink: 0, maxWidth: '100%' }}>
+                  {formatCurrency(tx.giftCardDiscount as number)} GC discount
+                </span>
+              )}
               {(tx.tags || []).slice(0, 2).map(tag => (
                 <span key={tag} className="tag-pill truncate" style={{ flexShrink: 0, maxWidth: '100%' }}>#{tag}</span>
               ))}
@@ -808,12 +813,12 @@ export default function Transactions({ filterRequest }: { filterRequest?: Transa
 
   const filteredIncome = filteredTransactions.reduce((sum, tx) => {
     if (isStatsExcludedCategory(tx.category)) return sum;
-    const effectiveAmount = tx.amount - (tx.excludedAmount || (tx.excludeFromStats ? tx.amount : 0));
+    const effectiveAmount = statsAmount(tx);
     return sum + (tx.type === 'credit' ? effectiveAmount : 0);
   }, 0);
   const filteredSpend = filteredTransactions.reduce((sum, tx) => {
     if (isStatsExcludedCategory(tx.category)) return sum;
-    const effectiveAmount = tx.amount - (tx.excludedAmount || (tx.excludeFromStats ? tx.amount : 0));
+    const effectiveAmount = statsAmount(tx);
     return sum + (tx.type === 'debit' ? effectiveAmount : 0);
   }, 0);
 
@@ -1292,12 +1297,12 @@ export default function Transactions({ filterRequest }: { filterRequest?: Transa
                         });
                         const dailyIncome = txs.reduce((sum, t) => {
                           if (isStatsExcludedCategory(t.category)) return sum;
-                          const effectiveAmount = t.amount - (t.excludedAmount || (t.excludeFromStats ? t.amount : 0));
+                          const effectiveAmount = statsAmount(t);
                           return sum + (t.type === 'credit' ? effectiveAmount : 0);
                         }, 0);
                         const dailySpend = txs.reduce((sum, t) => {
                           if (isStatsExcludedCategory(t.category)) return sum;
-                          const effectiveAmount = t.amount - (t.excludedAmount || (t.excludeFromStats ? t.amount : 0));
+                          const effectiveAmount = statsAmount(t);
                           return sum + (t.type === 'debit' ? effectiveAmount : 0);
                         }, 0);
                         // Target date for Starbucks/Uber/Netflix demo transactions is getRelativeDate(0) which is today.
