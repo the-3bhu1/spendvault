@@ -14,16 +14,16 @@ import BankDetailsFields from './BankDetailsFields';
 import { BankDetailsSheet } from './BankDetailsSheet';
 import { bankDetailsErrors, cleanBankDetails, maskedAccountNumber } from '../services/bankDetails';
 import { giftCardDaysLeft, GIFT_CARD_WARN_DAYS } from '../services/GiftCardService';
-import { getAccountEmoji, getAccountGroupLabel, sortByAccountType } from './transactionIcons';
-import { giftCardPurchaseLegs } from '../services/GiftCardDiscountService';
+import { giftCardPurchasePrefill, giftCardPurchaseLogged } from '../services/GiftCardDiscountService';
+import { getAccountEmoji } from './transactionIcons';
 import { NumericInput } from './NumericInput';
 import ConfirmDialog from './ConfirmDialog';
-import type { Account, AccountType, CardDetails, CardFees, CardNetwork, BrandKey, IssuerMark, RoundingRule, EPFContributionBasis, EPFSalaryRevision } from '../types';
+import type { Account, AccountType, Transaction, CardDetails, CardFees, CardNetwork, BrandKey, IssuerMark, RoundingRule, EPFContributionBasis, EPFSalaryRevision } from '../types';
 import { notifyLogosUpdated } from '../services/LogoService';
 import { CardBrandLogo, CardIssuerMark, brandLabel, BRAND_INK } from './CardBrandLogo';
 import { resolveCardIssuer, resolveIssuerMark, linkedBankOf, cardMovableTransactions, debitCardMonthSpend } from '../utils';
 import { calculateEPFProjection } from '../utils/epfEngine';
-import { generateId, formatCurrency, getCurrentMonthStr, calculateBalance, calculateCycleBalance, getLatestBilledCycle, getOrdinalSuffix, affectsRupeeBalance, cardEarnsCashback, cardRewardOn, isUnitDenominated, rewardUnitBalance, rewardPointsToRupees, rupeesToRewardPoints, rupeeLedgerAmount, rewardPointsAdjustmentFor } from '../utils';
+import { generateId, formatCurrency, getCurrentMonthStr, calculateBalance, calculateCycleBalance, getLatestBilledCycle, getOrdinalSuffix, affectsRupeeBalance, cardEarnsCashback, isUnitDenominated, rewardUnitBalance, rewardPointsToRupees, rupeesToRewardPoints, rupeeLedgerAmount, rewardPointsAdjustmentFor } from '../utils';
 import { getCardCycleFigures } from '../services/CardDuesService';
 import { getCardYear } from '../services/CardYearService';
 import { lastBillOf, planCardStart } from '../services/CardStartService';
@@ -174,7 +174,7 @@ const ACCOUNT_NAME_PLACEHOLDER: Record<string, string> = {
   offset: 'e.g. Trip Offsets',
 };
 
-export default function Accounts({ onViewStatement, reveal }: { onViewStatement: (acc: Account) => void; reveal?: { id: string; n: number } | null }) {
+export default function Accounts({ onViewStatement, reveal, onLogTransaction }: { onViewStatement: (acc: Account) => void; reveal?: { id: string; n: number } | null; onLogTransaction?: (prefill: Partial<Transaction>, onSaved: () => void) => void }) {
   const { data, addAccount, updateAccount, archiveAccount, restoreAccount, addTransaction } = useFinance();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
@@ -184,6 +184,8 @@ export default function Accounts({ onViewStatement, reveal }: { onViewStatement:
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [linkConfirm, setLinkConfirm] = useState<{ cardName: string; bankName: string; moving: number; ownBalance: number } | null>(null);
   const [cardPromptBank, setCardPromptBank] = useState<Account | null>(null);
+  const [gcPurchasePrompt, setGcPurchasePrompt] = useState<{ account: Account; value: number; month: string } | null>(null);
+  const [gcPurchaseSaved, setGcPurchaseSaved] = useState<{ id: string; month: string } | null>(null);
   const [datePickerTarget, setDatePickerTarget] = useState<{ type: 'joining' | 'revision' | 'cardOpened' | 'giftExpiry'; index?: number } | null>(null);
   // How the open card charges. Held beside newAccount rather than derived from it on every render:
   // picking 'Joining + annual' has to show the joining-fee box BEFORE anything is typed into it,
@@ -222,6 +224,9 @@ export default function Accounts({ onViewStatement, reveal }: { onViewStatement:
       } else if (cardPromptBank) {
         setCardPromptBank(null);
         e.preventDefault();
+      } else if (gcPurchasePrompt) {
+        setGcPurchasePrompt(null);
+        e.preventDefault();
       } else if (isModalOpen) {
         setIsModalOpen(false);
         e.preventDefault();
@@ -232,7 +237,16 @@ export default function Accounts({ onViewStatement, reveal }: { onViewStatement:
     };
     window.addEventListener('appBackButton', handleGlobalBack);
     return () => window.removeEventListener('appBackButton', handleGlobalBack);
-  }, [viewingCard, isModalOpen, deleteConfirmId, linkConfirm, cardPromptBank]);
+  }, [viewingCard, isModalOpen, deleteConfirmId, linkConfirm, cardPromptBank, gcPurchasePrompt]);
+
+  useEffect(() => {
+    if (!gcPurchaseSaved) return;
+    const card = data.accounts.find(a => a.id === gcPurchaseSaved.id);
+    if (card && giftCardPurchaseLogged(card.id, data.transactions)) {
+      updateAccount({ ...card, openingBalances: { ...card.openingBalances, [gcPurchaseSaved.month]: 0 } });
+    }
+    setGcPurchaseSaved(null);
+  }, [gcPurchaseSaved, data.accounts, data.transactions, updateAccount]);
 
   /* EVERY SYMBOL THAT STILL WANTS A PRICE, tagged with where to get it, deduped and sorted into one
      string. This is the effect's dependency, and it is a string rather than `data.accounts` on
@@ -364,10 +378,6 @@ export default function Accounts({ onViewStatement, reveal }: { onViewStatement:
   });
 
   const [openingBalanceInput, setOpeningBalanceInput] = useState('');
-  const [gcPaidFrom, setGcPaidFrom] = useState('');
-  const [gcCustomPaid, setGcCustomPaid] = useState(false);
-  const [gcPaidInput, setGcPaidInput] = useState('');
-  const [gcCashbackLevel, setGcCashbackLevel] = useState('');
   const openingBalanceRef = useRef(openingBalanceInput);
   openingBalanceRef.current = openingBalanceInput;
   const [giftScanBusy, setGiftScanBusy] = useState(false);
@@ -754,10 +764,6 @@ export default function Accounts({ onViewStatement, reveal }: { onViewStatement:
     setEditId(null);
     setNewAccount({ name: '', type: 'bank_account', openingBalances: {}, cashbackRates: [], isCashbackEnabled: false, customLogoUrl: '', ...prefill });
     setOpeningBalanceInput('');
-    setGcPaidFrom('');
-    setGcCustomPaid(false);
-    setGcPaidInput('');
-    setGcCashbackLevel('');
     seededBalances.current = { opening: '', travel: '', reward: '' };
     setStartBilledInput('');
     setStartUnbilledInput('');
@@ -868,11 +874,6 @@ export default function Accounts({ onViewStatement, reveal }: { onViewStatement:
   // Accounts whose balance can genuinely be below zero: an overdrawn bank, a ledger that nets either way.
   const balanceMayBeNegative = !['cash', 'e_wallet', 'gift_card', 'rewards', 'epf', 'debit_card'].includes(newAccount.type || '');
   const showSpentThisYear = newAccount.type === 'credit_card' && feeMode !== 'ltf' && (newAccount.cardFees?.waiverSpend || 0) > 0;
-  const gcPurchaseSource = newAccount.type === 'gift_card' && !editId && gcPaidFrom
-    ? data.accounts.find(a => a.id === gcPaidFrom)
-    : undefined;
-  const gcCardValue = Math.round((parseFloat(openingBalanceInput) || 0) * 100) / 100;
-  const gcAmountPaid = gcCustomPaid ? Math.round((parseFloat(gcPaidInput) || 0) * 100) / 100 : gcCardValue;
 
   const validate = () => {
     const newErrors: Record<string, string> = {};
@@ -896,11 +897,6 @@ export default function Accounts({ onViewStatement, reveal }: { onViewStatement:
     if (newAccount.type !== 'mutual_funds' && newAccount.type !== 'stocks' && newAccount.type !== 'commodity' && newAccount.type !== 'credit_card' && !linkedBankOf(newAccount, data.accounts)) {
       if (!openingBalanceInput.trim()) newErrors.openingBalance = 'Opening Balance is required';
       else if (cannotBeNegative && typedNegative(openingBalanceInput, seededBalances.current.opening)) newErrors.openingBalance = NEGATIVE;
-      else if (gcPurchaseSource && gcCardValue <= 0) newErrors.openingBalance = 'Card Value must be more than 0 when it is paid from an account';
-    }
-    if (gcPurchaseSource && gcCustomPaid) {
-      if (!gcPaidInput.trim()) newErrors.gcAmountPaid = 'Amount Paid is required';
-      else if (gcAmountPaid <= 0) newErrors.gcAmountPaid = 'Amount Paid must be more than 0';
     }
     if (newAccount.type === 'credit_card' && !editId) {
       if (!startBilledInput.trim()) newErrors.startBilled = 'Enter what is still due on the last bill — 0 if it is paid';
@@ -1199,7 +1195,7 @@ export default function Accounts({ onViewStatement, reveal }: { onViewStatement:
         : (entersBalanceInUnits
           ? rewardPointsToRupees(parseFloat(openingBalanceInput) || 0, unitAccountForEntry)
           : (parseFloat(openingBalanceInput) || 0));
-      const cleanAddOpening = gcPurchaseSource ? 0 : Math.round(rawAddOpening * 100) / 100;
+      const cleanAddOpening = Math.round(rawAddOpening * 100) / 100;
       updatedOpeningBalances[month] = cleanAddOpening === 0 ? 0 : cleanAddOpening;
       updatedBalanceAdjustments[month] = 0;
 
@@ -1333,23 +1329,15 @@ export default function Accounts({ onViewStatement, reveal }: { onViewStatement:
       addAccount(accountData);
       // After the account, so the row lands on a card that exists.
       if (cardStart?.openingEntry) addTransaction(cardStart.openingEntry);
-      if (gcPurchaseSource) {
-        giftCardPurchaseLegs({
-          giftCard: accountData,
-          source: gcPurchaseSource,
-          value: gcCardValue,
-          paid: gcAmountPaid,
-          date: format(new Date(), 'yyyy-MM-dd'),
-          sourceLegId: generateId(),
-          cardLegId: generateId(),
-          cashbackLevelId: gcCashbackLevel,
-        }).forEach(addTransaction);
-      }
     }
     notifyLogosUpdated();
 
     setIsModalOpen(false);
     if (!editId && accountData.type === 'bank_account') setCardPromptBank(accountData);
+    const giftCardValue = accountData.openingBalances?.[month] || 0;
+    if (!editId && accountData.type === 'gift_card' && giftCardValue > 0 && onLogTransaction) {
+      setGcPurchasePrompt({ account: accountData, value: giftCardValue, month });
+    }
   };
 
   /** "+ Details" on a bank tile: the account's edit form, its Bank Details block already open. */
@@ -2341,107 +2329,6 @@ export default function Accounts({ onViewStatement, reveal }: { onViewStatement:
                   />
                   {errors.openingBalance && <span className="text-xs text-danger" style={{ marginTop: '0.25rem' }}>{errors.openingBalance}</span>}
                 </div>
-              )}
-
-              {newAccount.type === 'gift_card' && !editId && (
-                <>
-                  <CustomPicker
-                    label="Paid From"
-                    value={gcPaidFrom}
-                    placeholder="None (No Payment Logged)"
-                    options={[
-                      { id: '', name: 'None (No Payment Logged)' },
-                      ...[...data.accounts].sort(sortByAccountType)
-                        .filter(a => !a.archived && !linkedBankOf(a, data.accounts)?.archived
-                          && ['bank_account', 'credit_card', 'debit_card', 'cash', 'e_wallet', 'gift_card'].includes(a.type))
-                        .map(a => ({ id: a.id, name: a.name, group: getAccountGroupLabel(a.type, a.archived) })),
-                    ]}
-                    onChange={val => {
-                      setGcPaidFrom(val);
-                      setGcCashbackLevel('');
-                      if (errors.gcAmountPaid) setErrors(prev => ({ ...prev, gcAmountPaid: '' }));
-                    }}
-                    iconGetter={id => {
-                      const acc = data.accounts.find(a => a.id === id);
-                      return acc ? getAccountIcon(acc) : '🚫';
-                    }}
-                  />
-                  {gcPurchaseSource && (
-                    <div className="input-group gc-amount-paid">
-                      <label>Amount Paid</label>
-                      <div className="flex" style={{ border: '1px solid var(--border-color)', borderRadius: '8px', overflow: 'hidden' }}>
-                        {([false, true] as const).map(custom => (
-                          <button
-                            key={String(custom)}
-                            type="button"
-                            className="text-mono text-xs font-bold"
-                            style={{
-                              flex: 1,
-                              padding: '0.6rem 0.5rem',
-                              background: custom === gcCustomPaid ? 'var(--accent)' : 'transparent',
-                              color: custom === gcCustomPaid ? 'var(--btn-text)' : 'var(--text-secondary)',
-                              border: 'none',
-                              cursor: 'pointer',
-                              letterSpacing: '0.5px',
-                            }}
-                            onClick={() => {
-                              setGcCustomPaid(custom);
-                              if (custom && !gcPaidInput.trim() && gcCardValue > 0) setGcPaidInput(String(gcCardValue));
-                              if (errors.gcAmountPaid) setErrors(prev => ({ ...prev, gcAmountPaid: '' }));
-                            }}
-                          >
-                            {custom ? 'CUSTOM AMOUNT' : 'SAME AMOUNT'}
-                          </button>
-                        ))}
-                      </div>
-                      {gcCustomPaid && (
-                        <NumericInput
-                          className={`input-field ${errors.gcAmountPaid ? 'border-danger' : ''}`}
-                          style={{ marginTop: '0.75rem' }}
-                          value={gcPaidInput}
-                          onValueChange={text => {
-                            setGcPaidInput(text);
-                            if (errors.gcAmountPaid) setErrors(prev => ({ ...prev, gcAmountPaid: '' }));
-                          }}
-                          placeholder="0.00"
-                        />
-                      )}
-                      {errors.gcAmountPaid && <span className="text-xs text-danger" style={{ marginTop: '0.25rem' }}>{errors.gcAmountPaid}</span>}
-                      <span className="text-xs text-muted" style={{ marginTop: '0.35rem', lineHeight: 1.45 }}>
-                        {gcCardValue > 0 && gcAmountPaid > 0 && gcAmountPaid < gcCardValue
-                          ? `${formatCurrency(gcCardValue)} card for ${formatCurrency(gcAmountPaid)} · ${((1 - gcAmountPaid / gcCardValue) * 100).toFixed(1)}% off. `
-                          : ''}
-                        Logged as a transfer from {gcPurchaseSource.name} today, so no separate entry is needed.
-                      </span>
-                    </div>
-                  )}
-                  {gcPurchaseSource && cardEarnsCashback(gcPurchaseSource) && (() => {
-                    const unit = getDestAccountUnit(gcPurchaseSource).toLowerCase();
-                    const rateLabel = (rate: number) => `${rate}%${unit ? ` ${unit}` : ''}`;
-                    const earned = gcCashbackLevel && gcAmountPaid > 0 ? cardRewardOn(gcPurchaseSource, gcCashbackLevel, gcAmountPaid) : 0;
-                    return (
-                      <div className="gc-cashback-mode" style={{ display: 'flex', flexDirection: 'column', marginBottom: '1rem' }}>
-                        <CustomPicker
-                          label="Cashback Mode"
-                          value={gcCashbackLevel || 'none'}
-                          options={[
-                            { id: 'none', name: 'None' },
-                            { id: 'default', name: `Default (${rateLabel(gcPurchaseSource.defaultCashbackRate || 0)})` },
-                            ...(gcPurchaseSource.cashbackRates || []).map(r => ({ id: r.id, name: `${r.name} (${rateLabel(r.rate)})` })),
-                          ]}
-                          onChange={val => setGcCashbackLevel(val === 'none' ? '' : val)}
-                          iconGetter={() => '✨'}
-                          style={{ marginBottom: '0.35rem' }}
-                        />
-                        <span className="text-xs text-muted" style={{ lineHeight: 1.45 }}>
-                          {gcCashbackLevel
-                            ? `${unit ? `${Math.round(earned * 100) / 100} ${unit}` : formatCurrency(earned)} on ${formatCurrency(gcAmountPaid)} paid. Will show in Cashback Vault for verification.`
-                            : 'No cashback logged for this purchase.'}
-                        </span>
-                      </div>
-                    );
-                  })()}
-                </>
               )}
 
               {newAccount.type === 'gift_card' && (
@@ -4015,6 +3902,26 @@ export default function Accounts({ onViewStatement, reveal }: { onViewStatement:
           setCardPromptBank(null);
         }}
         onCancel={() => setCardPromptBank(null)}
+      />
+
+      <ConfirmDialog
+        isOpen={!!gcPurchasePrompt}
+        title={`Log the purchase of ${gcPurchasePrompt?.account.name}?`}
+        message={`Opens a ${formatCurrency(gcPurchasePrompt?.value || 0)} transfer into this card in Transactions. Pick the account you paid from and enter what you paid: a lower figure becomes the card's discount on later spends. The saved transfer replaces the opening balance; Not now keeps ${formatCurrency(gcPurchasePrompt?.value || 0)} as it is.`}
+        confirmLabel="Log purchase"
+        cancelLabel="Not now"
+        isDanger={false}
+        onConfirm={() => {
+          if (gcPurchasePrompt && onLogTransaction) {
+            const { account, value, month: openingMonth } = gcPurchasePrompt;
+            onLogTransaction(
+              giftCardPurchasePrefill(account, value, format(new Date(), 'yyyy-MM-dd')),
+              () => setGcPurchaseSaved({ id: account.id, month: openingMonth }),
+            );
+          }
+          setGcPurchasePrompt(null);
+        }}
+        onCancel={() => setGcPurchasePrompt(null)}
       />
 
       {/* Custom Date Picker Modal */}

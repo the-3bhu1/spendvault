@@ -545,7 +545,13 @@ export interface TransactionsFilterRequest {
   nonce: number;
 }
 
-export default function Transactions({ filterRequest }: { filterRequest?: TransactionsFilterRequest | null } = {}) {
+export interface TransactionsLogRequest {
+  prefill: Partial<Transaction>;
+  nonce: number;
+  onSaved?: () => void;
+}
+
+export default function Transactions({ filterRequest, logRequest }: { filterRequest?: TransactionsFilterRequest | null; logRequest?: TransactionsLogRequest | null } = {}) {
   const { data, smsQueue, smsScreening, removeFromSmsQueue, reorderTransactions, deleteTransaction } = useFinance();
 
   const ACCOUNT_TYPE_ORDER = ['bank_account', 'credit_card', 'debit_card', 'cash', 'e_wallet', 'gift_card', 'rewards', 'stocks', 'mutual_funds', 'commodity'];
@@ -571,6 +577,7 @@ export default function Transactions({ filterRequest }: { filterRequest?: Transa
   // Prefill handed to the log form when something other than a blank "add" opens it: a parsed SMS.
   const [modalPrefill, setModalPrefill] = useState<Partial<Transaction> | undefined>(undefined);
   const [modalPaySrc, setModalPaySrc] = useState('');
+  const onRequestSaved = useRef<(() => void) | undefined>(undefined);
 
   const processNextSms = () => {
     if (smsQueue.length > 0 && !isModalOpen) {
@@ -699,6 +706,18 @@ export default function Transactions({ filterRequest }: { filterRequest?: Transa
   const [expandedMonths, setExpandedMonths] = useState<Record<string, boolean>>({
     [format(new Date(), 'yyyy-MM')]: true
   });
+
+  useEffect(() => {
+    if (!logRequest) return;
+    setEditId(null);
+    setModalPrefill(logRequest.prefill);
+    setModalPaySrc('');
+    setFocusSplitOnOpen(false);
+    setFocusSplitIndex(0);
+    onRequestSaved.current = logRequest.onSaved;
+    setIsModalOpen(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [logRequest?.nonce]);
 
   // A request from another screen replaces whatever filters were set here: "view all of this card"
   // means exactly that, not that card within a search left over from earlier. The account filter
@@ -1524,16 +1543,18 @@ export default function Transactions({ filterRequest }: { filterRequest?: Transa
         <LogTransactionForm
           // The form seeds once per mount, so the key is what makes a different entry point
           // (a specific edit vs. a blank add) re-seed even if one arrives while the form is open.
-          key={editId ?? 'new'}
+          key={editId ?? `new-${logRequest?.nonce ?? 0}`}
           editId={editId}
           initialData={modalPrefill}
           initialPaymentSourceAccountId={modalPaySrc}
           focusSplit={focusSplitOnOpen}
           focusSplitIndex={focusSplitIndex}
           sms={{ processing: processingSms, onDiscard: () => removeFromSmsQueue(0) }}
+          onSuccess={() => onRequestSaved.current?.()}
           onClose={() => {
             setIsModalOpen(false);
             setProcessingSms(false);
+            onRequestSaved.current = undefined;
           }}
         />
       )}

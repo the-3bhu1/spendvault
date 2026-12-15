@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { statsAmount } from '../utils';
 import { minifyPayload, expandPayload } from './backupCodec';
 import {
-  walletCostPool, discountFromPool, suggestGiftCardDiscount, giftCardSavingsIn, earnsGiftCardDiscount, poolDiscountRate, backfillGiftCardDiscounts, giftCardPurchaseLegs,
+  walletCostPool, discountFromPool, suggestGiftCardDiscount, giftCardSavingsIn, earnsGiftCardDiscount, poolDiscountRate, backfillGiftCardDiscounts,
+  giftCardPurchasePrefill, giftCardPurchaseLogged,
 } from './GiftCardDiscountService';
 import { resolveRewardLegPlan } from './RewardLegService';
 import type { Account, Transaction } from '../types';
@@ -191,40 +192,21 @@ describe('backfilling gift card discounts', () => {
   });
 });
 
-describe('buying a gift card from the add account form', () => {
-  const card: Account = { id: 'gc', name: 'Croma', type: 'gift_card', openingBalances: { '2026-12': 0 } };
-  const axis: Account = {
-    id: 'axis', name: 'Supermoney x AXIS', type: 'credit_card', openingBalances: {}, isCashbackEnabled: true, defaultCashbackRate: 3, roundOffCashback: true,
-    cashbackRates: [{ id: 'vouchers', name: 'Vouchers', rate: 1.5, roundOffCashback: false }],
-  };
-  const bank: Account = { id: 'bank', name: 'Canara', type: 'bank_account', openingBalances: {} };
+describe('logging a new gift card purchase from the ledger', () => {
+  const card: Account = { id: 'gc', name: 'Croma', type: 'gift_card', openingBalances: { '2026-12': 500 } };
 
-  it('logs a discounted transfer whose card spends then carry the discount', () => {
-    const [out, into] = giftCardPurchaseLegs({ giftCard: card, source: axis, value: 500, paid: 480, date: '2026-12-15', sourceLegId: 's', cardLegId: 'c', cashbackLevelId: 'default' });
-    expect(out).toMatchObject({ accountId: 'axis', type: 'debit', amount: 480, counterpartAmount: 500, category: 'Transfer', linkedTransactionIds: ['c'], paymentSourceAccountId: 'gc', rewardEarned: 14, rewardEarnedType: 'delayed', cashbackLevelId: 'default' });
-    expect(into).toMatchObject({ accountId: 'gc', type: 'credit', amount: 500, counterpartAmount: 480, category: 'Transfer', linkedTransactionIds: ['s'], paymentSourceAccountId: 'axis' });
-    expect(suggestGiftCardDiscount({ account: card, transactions: [out, into], date: '2026-12-16', amount: 300 })).toBe(12);
+  it('opens a transfer into the card for its value, with the received side already its own figure', () => {
+    expect(giftCardPurchasePrefill(card, 500, '2026-12-15')).toEqual({
+      date: '2026-12-15', type: 'debit', category: 'Transfer', description: 'Transfer to Croma',
+      amount: 500, counterpartAmount: 500, paymentSourceAccountId: 'gc',
+    });
   });
 
-  it('leaves the amounts implicit when the card cost its value, and earns nothing from a bank', () => {
-    const [out, into] = giftCardPurchaseLegs({ giftCard: card, source: bank, value: 500, paid: 500, date: '2026-12-15', sourceLegId: 's', cardLegId: 'c' });
-    expect(out.counterpartAmount).toBeUndefined();
-    expect(into.counterpartAmount).toBeUndefined();
-    expect(out).toMatchObject({ rewardEarned: 0, rewardEarnedType: 'none' });
-  });
-
-  it('earns nothing from a card when no cashback mode is picked', () => {
-    const [out] = giftCardPurchaseLegs({ giftCard: card, source: axis, value: 500, paid: 480, date: '2026-12-15', sourceLegId: 's', cardLegId: 'c' });
-    expect(out).toMatchObject({ rewardEarned: 0, rewardEarnedType: 'none', cashbackLevelId: undefined });
-  });
-
-  it('earns the picked named rate on the amount paid', () => {
-    const [out] = giftCardPurchaseLegs({ giftCard: card, source: axis, value: 500, paid: 480, date: '2026-12-15', sourceLegId: 's', cardLegId: 'c', cashbackLevelId: 'vouchers' });
-    expect(out).toMatchObject({ rewardEarned: 7.2, rewardEarnedType: 'delayed', cashbackLevelId: 'vouchers' });
-  });
-
-  it('ignores a cashback mode on a source that earns no cashback', () => {
-    const [out] = giftCardPurchaseLegs({ giftCard: card, source: bank, value: 500, paid: 480, date: '2026-12-15', sourceLegId: 's', cardLegId: 'c', cashbackLevelId: 'default' });
-    expect(out).toMatchObject({ rewardEarned: 0, rewardEarnedType: 'none', cashbackLevelId: undefined });
+  it('knows the purchase landed only once a transfer credits the card', () => {
+    const spend = row({ id: 's', accountId: 'gc', date: '2026-12-16', amount: 100 });
+    const purchase = row({ id: 'l', accountId: 'gc', type: 'credit', date: '2026-12-15', amount: 500, counterpartAmount: 480, category: 'Transfer' });
+    expect(giftCardPurchaseLogged('gc', [spend])).toBe(false);
+    expect(giftCardPurchaseLogged('gc', [spend, purchase])).toBe(true);
+    expect(giftCardPurchaseLogged('other', [spend, purchase])).toBe(false);
   });
 });

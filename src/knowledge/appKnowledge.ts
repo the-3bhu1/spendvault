@@ -92,15 +92,14 @@ An account is any place money sits or is owed. Built-in types:
 - gift_card — shown as "Gift Card" in the picker and grouped under "Gift Cards". A brand voucher
   (Croma, Myntra, Amazon…): the account's name is the brand, and its starting "Card Value" is the
   opening balance. It works like an e-wallet: log a spend with the gift card as the account and its
-  balance goes down; a refund onto it goes up. When adding a gift card, "Paid From" names the
-  account it was bought with ("None (No Payment Logged)" keeps the old behaviour: the Card Value is
-  just the opening balance). With a source picked, "Amount Paid" is SAME AMOUNT or CUSTOM AMOUNT —
-  a ₹500 card bought for ₹480 is CUSTOM AMOUNT 480 — and saving logs a Transfer for today: ₹480 out
-  of the source, ₹500 onto the card (which starts at 0, so the transfer is its balance). No separate
-  entry is needed, and the 4% off feeds the Gift Card Discount on later spends. When the source is a
-  credit or debit card with cashback, a "Cashback Mode" picker appears (None, Default or the card's
-  named rates, starting at None, as on the log form); the cashback is worked out on the amount paid
-  (₹480 at 3% = ₹14) and waits in Cashback Vault for verification. To spend part of a bill from a voucher and the rest
+  balance goes down; a refund onto it goes up. Saving a NEW gift card asks "Log the purchase of
+  <card>?". "Log purchase" opens Transactions with a Transfer of the Card Value into the card already
+  filled in (Amount Received = the Card Value): pick the Account you paid from, change Amount to
+  what you actually paid (₹480 for a ₹500 card), choose a Cashback Mode if you paid by card, and
+  save. The saved transfer then stands in for the opening balance (the card's opening balance
+  becomes 0, so the ₹500 isn't counted twice), and the discount feeds the Gift Card Discount on
+  later spends. "Not now", or cancelling that form, keeps the Card Value as the opening balance and
+  logs nothing. To spend part of a bill from a voucher and the rest
   elsewhere, use the split ("Paid from") on the expense: gift cards are offered there like
   e-wallets and bank accounts. It counts in Wealth → Assets, in its own "Gift Cards" section (and
   filter pill). SpendVault CANNOT fetch a gift card's
@@ -329,8 +328,8 @@ Actions (Transactions tab):
 - Gift Card Discount: a spend from an e-wallet or gift card account counts in Spends at what its
   balance actually COST, not its face value. Each wallet keeps a running pool of balance and what was
   paid for it: a Transfer logged with "Custom amount" (pay ₹480 from the bank, ₹500 lands in the
-  Myntra wallet) adds ₹500 of balance that cost ₹480 — 4% off; adding a gift card with "Paid From"
-  and a CUSTOM "Amount Paid" logs that same transfer for you. Several loads at different discounts
+  Myntra wallet) adds ₹500 of balance that cost ₹480 — 4% off; the "Log purchase" prompt after
+  adding a gift card opens exactly that transfer. Several loads at different discounts
   blend into one average rate. A Refund credited to the wallet comes back at the discount rate of
   the wallet's most recent spend — the refunded money is the same discounted balance returning, so
   a ₹510 refund of a 4%-off order costs ₹489.60 and keeps its discount when it is spent again (a
