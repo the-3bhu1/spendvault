@@ -124,10 +124,11 @@ export const giftCardPurchaseLegs = (params: {
   date: string;
   sourceLegId: string;
   cardLegId: string;
+  cashbackLevelId?: string;
 }): [Transaction, Transaction] => {
-  const { giftCard, source, value, paid, date, sourceLegId, cardLegId } = params;
+  const { giftCard, source, value, paid, date, sourceLegId, cardLegId, cashbackLevelId } = params;
   const differs = Math.abs(value - paid) >= 0.005;
-  const earns = cardEarnsCashback(source);
+  const earns = cardEarnsCashback(source) && !!cashbackLevelId;
   return [
     {
       id: sourceLegId,
@@ -141,9 +142,9 @@ export const giftCardPurchaseLegs = (params: {
       isRecurring: false,
       paymentSourceAccountId: giftCard.id,
       linkedTransactionIds: [cardLegId],
-      rewardEarned: earns ? cardRewardOn(source, 'default', paid) : 0,
+      rewardEarned: earns ? cardRewardOn(source, cashbackLevelId, paid) : 0,
       rewardEarnedType: earns ? 'delayed' : 'none',
-      cashbackLevelId: earns ? 'default' : undefined,
+      cashbackLevelId: earns ? cashbackLevelId : undefined,
     },
     {
       id: cardLegId,

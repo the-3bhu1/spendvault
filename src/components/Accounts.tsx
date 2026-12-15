@@ -23,7 +23,7 @@ import { notifyLogosUpdated } from '../services/LogoService';
 import { CardBrandLogo, CardIssuerMark, brandLabel, BRAND_INK } from './CardBrandLogo';
 import { resolveCardIssuer, resolveIssuerMark, linkedBankOf, cardMovableTransactions, debitCardMonthSpend } from '../utils';
 import { calculateEPFProjection } from '../utils/epfEngine';
-import { generateId, formatCurrency, getCurrentMonthStr, calculateBalance, calculateCycleBalance, getLatestBilledCycle, getOrdinalSuffix, affectsRupeeBalance, cardEarnsCashback, isUnitDenominated, rewardUnitBalance, rewardPointsToRupees, rupeesToRewardPoints, rupeeLedgerAmount, rewardPointsAdjustmentFor } from '../utils';
+import { generateId, formatCurrency, getCurrentMonthStr, calculateBalance, calculateCycleBalance, getLatestBilledCycle, getOrdinalSuffix, affectsRupeeBalance, cardEarnsCashback, cardRewardOn, isUnitDenominated, rewardUnitBalance, rewardPointsToRupees, rupeesToRewardPoints, rupeeLedgerAmount, rewardPointsAdjustmentFor } from '../utils';
 import { getCardCycleFigures } from '../services/CardDuesService';
 import { getCardYear } from '../services/CardYearService';
 import { lastBillOf, planCardStart } from '../services/CardStartService';
@@ -367,6 +367,7 @@ export default function Accounts({ onViewStatement, reveal }: { onViewStatement:
   const [gcPaidFrom, setGcPaidFrom] = useState('');
   const [gcCustomPaid, setGcCustomPaid] = useState(false);
   const [gcPaidInput, setGcPaidInput] = useState('');
+  const [gcCashbackLevel, setGcCashbackLevel] = useState('');
   const openingBalanceRef = useRef(openingBalanceInput);
   openingBalanceRef.current = openingBalanceInput;
   const [giftScanBusy, setGiftScanBusy] = useState(false);
@@ -756,6 +757,7 @@ export default function Accounts({ onViewStatement, reveal }: { onViewStatement:
     setGcPaidFrom('');
     setGcCustomPaid(false);
     setGcPaidInput('');
+    setGcCashbackLevel('');
     seededBalances.current = { opening: '', travel: '', reward: '' };
     setStartBilledInput('');
     setStartUnbilledInput('');
@@ -1340,6 +1342,7 @@ export default function Accounts({ onViewStatement, reveal }: { onViewStatement:
           date: format(new Date(), 'yyyy-MM-dd'),
           sourceLegId: generateId(),
           cardLegId: generateId(),
+          cashbackLevelId: gcCashbackLevel,
         }).forEach(addTransaction);
       }
     }
@@ -2355,6 +2358,7 @@ export default function Accounts({ onViewStatement, reveal }: { onViewStatement:
                     ]}
                     onChange={val => {
                       setGcPaidFrom(val);
+                      setGcCashbackLevel('');
                       if (errors.gcAmountPaid) setErrors(prev => ({ ...prev, gcAmountPaid: '' }));
                     }}
                     iconGetter={id => {
@@ -2411,6 +2415,32 @@ export default function Accounts({ onViewStatement, reveal }: { onViewStatement:
                       </span>
                     </div>
                   )}
+                  {gcPurchaseSource && cardEarnsCashback(gcPurchaseSource) && (() => {
+                    const unit = getDestAccountUnit(gcPurchaseSource).toLowerCase();
+                    const rateLabel = (rate: number) => `${rate}%${unit ? ` ${unit}` : ''}`;
+                    const earned = gcCashbackLevel && gcAmountPaid > 0 ? cardRewardOn(gcPurchaseSource, gcCashbackLevel, gcAmountPaid) : 0;
+                    return (
+                      <div className="gc-cashback-mode" style={{ display: 'flex', flexDirection: 'column', marginBottom: '1rem' }}>
+                        <CustomPicker
+                          label="Cashback Mode"
+                          value={gcCashbackLevel || 'none'}
+                          options={[
+                            { id: 'none', name: 'None' },
+                            { id: 'default', name: `Default (${rateLabel(gcPurchaseSource.defaultCashbackRate || 0)})` },
+                            ...(gcPurchaseSource.cashbackRates || []).map(r => ({ id: r.id, name: `${r.name} (${rateLabel(r.rate)})` })),
+                          ]}
+                          onChange={val => setGcCashbackLevel(val === 'none' ? '' : val)}
+                          iconGetter={() => '✨'}
+                          style={{ marginBottom: '0.35rem' }}
+                        />
+                        <span className="text-xs text-muted" style={{ lineHeight: 1.45 }}>
+                          {gcCashbackLevel
+                            ? `${unit ? `${Math.round(earned * 100) / 100} ${unit}` : formatCurrency(earned)} on ${formatCurrency(gcAmountPaid)} paid. Will show in Cashback Vault for verification.`
+                            : 'No cashback logged for this purchase.'}
+                        </span>
+                      </div>
+                    );
+                  })()}
                 </>
               )}
 

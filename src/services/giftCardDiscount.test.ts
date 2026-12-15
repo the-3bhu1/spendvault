@@ -193,12 +193,15 @@ describe('backfilling gift card discounts', () => {
 
 describe('buying a gift card from the add account form', () => {
   const card: Account = { id: 'gc', name: 'Croma', type: 'gift_card', openingBalances: { '2026-12': 0 } };
-  const axis: Account = { id: 'axis', name: 'Supermoney x AXIS', type: 'credit_card', openingBalances: {}, isCashbackEnabled: true, defaultCashbackRate: 3, roundOffCashback: true };
+  const axis: Account = {
+    id: 'axis', name: 'Supermoney x AXIS', type: 'credit_card', openingBalances: {}, isCashbackEnabled: true, defaultCashbackRate: 3, roundOffCashback: true,
+    cashbackRates: [{ id: 'vouchers', name: 'Vouchers', rate: 1.5, roundOffCashback: false }],
+  };
   const bank: Account = { id: 'bank', name: 'Canara', type: 'bank_account', openingBalances: {} };
 
   it('logs a discounted transfer whose card spends then carry the discount', () => {
-    const [out, into] = giftCardPurchaseLegs({ giftCard: card, source: axis, value: 500, paid: 480, date: '2026-12-15', sourceLegId: 's', cardLegId: 'c' });
-    expect(out).toMatchObject({ accountId: 'axis', type: 'debit', amount: 480, counterpartAmount: 500, category: 'Transfer', linkedTransactionIds: ['c'], paymentSourceAccountId: 'gc', rewardEarned: 14, rewardEarnedType: 'delayed' });
+    const [out, into] = giftCardPurchaseLegs({ giftCard: card, source: axis, value: 500, paid: 480, date: '2026-12-15', sourceLegId: 's', cardLegId: 'c', cashbackLevelId: 'default' });
+    expect(out).toMatchObject({ accountId: 'axis', type: 'debit', amount: 480, counterpartAmount: 500, category: 'Transfer', linkedTransactionIds: ['c'], paymentSourceAccountId: 'gc', rewardEarned: 14, rewardEarnedType: 'delayed', cashbackLevelId: 'default' });
     expect(into).toMatchObject({ accountId: 'gc', type: 'credit', amount: 500, counterpartAmount: 480, category: 'Transfer', linkedTransactionIds: ['s'], paymentSourceAccountId: 'axis' });
     expect(suggestGiftCardDiscount({ account: card, transactions: [out, into], date: '2026-12-16', amount: 300 })).toBe(12);
   });
@@ -208,5 +211,20 @@ describe('buying a gift card from the add account form', () => {
     expect(out.counterpartAmount).toBeUndefined();
     expect(into.counterpartAmount).toBeUndefined();
     expect(out).toMatchObject({ rewardEarned: 0, rewardEarnedType: 'none' });
+  });
+
+  it('earns nothing from a card when no cashback mode is picked', () => {
+    const [out] = giftCardPurchaseLegs({ giftCard: card, source: axis, value: 500, paid: 480, date: '2026-12-15', sourceLegId: 's', cardLegId: 'c' });
+    expect(out).toMatchObject({ rewardEarned: 0, rewardEarnedType: 'none', cashbackLevelId: undefined });
+  });
+
+  it('earns the picked named rate on the amount paid', () => {
+    const [out] = giftCardPurchaseLegs({ giftCard: card, source: axis, value: 500, paid: 480, date: '2026-12-15', sourceLegId: 's', cardLegId: 'c', cashbackLevelId: 'vouchers' });
+    expect(out).toMatchObject({ rewardEarned: 7.2, rewardEarnedType: 'delayed', cashbackLevelId: 'vouchers' });
+  });
+
+  it('ignores a cashback mode on a source that earns no cashback', () => {
+    const [out] = giftCardPurchaseLegs({ giftCard: card, source: bank, value: 500, paid: 480, date: '2026-12-15', sourceLegId: 's', cardLegId: 'c', cashbackLevelId: 'default' });
+    expect(out).toMatchObject({ rewardEarned: 0, rewardEarnedType: 'none', cashbackLevelId: undefined });
   });
 });
