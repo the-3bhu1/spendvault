@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { statsAmount } from '../utils';
 import { minifyPayload, expandPayload } from './backupCodec';
 import {
-  walletCostPool, discountFromPool, suggestGiftCardDiscount, giftCardSavingsIn, earnsGiftCardDiscount, poolDiscountRate, backfillGiftCardDiscounts,
+  walletCostPool, discountFromPool, suggestGiftCardDiscount, giftCardSavingsIn, earnsGiftCardDiscount, poolDiscountRate, backfillGiftCardDiscounts, giftCardPurchaseLegs,
 } from './GiftCardDiscountService';
 import { resolveRewardLegPlan } from './RewardLegService';
 import type { Account, Transaction } from '../types';
@@ -188,5 +188,25 @@ describe('backfilling gift card discounts', () => {
     const bankSpend = row({ id: 'p', accountId: 'b', date: '2026-10-24', amount: 100 });
     const txs = [gcLoad, out, bankSpend];
     expect(backfillGiftCardDiscounts([dominos, bank], txs)).toEqual(txs);
+  });
+});
+
+describe('buying a gift card from the add account form', () => {
+  const card: Account = { id: 'gc', name: 'Croma', type: 'gift_card', openingBalances: { '2026-12': 0 } };
+  const axis: Account = { id: 'axis', name: 'Supermoney x AXIS', type: 'credit_card', openingBalances: {}, isCashbackEnabled: true, defaultCashbackRate: 3, roundOffCashback: true };
+  const bank: Account = { id: 'bank', name: 'Canara', type: 'bank_account', openingBalances: {} };
+
+  it('logs a discounted transfer whose card spends then carry the discount', () => {
+    const [out, into] = giftCardPurchaseLegs({ giftCard: card, source: axis, value: 500, paid: 480, date: '2026-12-15', sourceLegId: 's', cardLegId: 'c' });
+    expect(out).toMatchObject({ accountId: 'axis', type: 'debit', amount: 480, counterpartAmount: 500, category: 'Transfer', linkedTransactionIds: ['c'], paymentSourceAccountId: 'gc', rewardEarned: 14, rewardEarnedType: 'delayed' });
+    expect(into).toMatchObject({ accountId: 'gc', type: 'credit', amount: 500, counterpartAmount: 480, category: 'Transfer', linkedTransactionIds: ['s'], paymentSourceAccountId: 'axis' });
+    expect(suggestGiftCardDiscount({ account: card, transactions: [out, into], date: '2026-12-16', amount: 300 })).toBe(12);
+  });
+
+  it('leaves the amounts implicit when the card cost its value, and earns nothing from a bank', () => {
+    const [out, into] = giftCardPurchaseLegs({ giftCard: card, source: bank, value: 500, paid: 500, date: '2026-12-15', sourceLegId: 's', cardLegId: 'c' });
+    expect(out.counterpartAmount).toBeUndefined();
+    expect(into.counterpartAmount).toBeUndefined();
+    expect(out).toMatchObject({ rewardEarned: 0, rewardEarnedType: 'none' });
   });
 });

@@ -1,6 +1,6 @@
 import { format, parseISO } from 'date-fns';
 import type { Account, Transaction } from '../types';
-import { affectsRupeeBalance, isStatsExcludedCategory, statsAmount } from '../utils';
+import { affectsRupeeBalance, cardEarnsCashback, cardRewardOn, isStatsExcludedCategory, statsAmount } from '../utils';
 
 export interface WalletCostPool {
   value: number;
@@ -116,7 +116,54 @@ export const backfillGiftCardDiscounts = (accounts: Account[], transactions: Tra
   });
 };
 
-export const giftCardSavingsIn =(transactions: Transaction[]) =>
+export const giftCardPurchaseLegs = (params: {
+  giftCard: Pick<Account, 'id' | 'name'>;
+  source: Account;
+  value: number;
+  paid: number;
+  date: string;
+  sourceLegId: string;
+  cardLegId: string;
+}): [Transaction, Transaction] => {
+  const { giftCard, source, value, paid, date, sourceLegId, cardLegId } = params;
+  const differs = Math.abs(value - paid) >= 0.005;
+  const earns = cardEarnsCashback(source);
+  return [
+    {
+      id: sourceLegId,
+      date,
+      description: `Transfer to ${giftCard.name}`,
+      accountId: source.id,
+      type: 'debit',
+      amount: paid,
+      counterpartAmount: differs ? value : undefined,
+      category: 'Transfer',
+      isRecurring: false,
+      paymentSourceAccountId: giftCard.id,
+      linkedTransactionIds: [cardLegId],
+      rewardEarned: earns ? cardRewardOn(source, 'default', paid) : 0,
+      rewardEarnedType: earns ? 'delayed' : 'none',
+      cashbackLevelId: earns ? 'default' : undefined,
+    },
+    {
+      id: cardLegId,
+      date,
+      description: `Transfer from ${source.name}`,
+      accountId: giftCard.id,
+      type: 'credit',
+      amount: value,
+      counterpartAmount: differs ? paid : undefined,
+      category: 'Transfer',
+      isRecurring: false,
+      paymentSourceAccountId: source.id,
+      linkedTransactionIds: [sourceLegId],
+      rewardEarned: 0,
+      rewardEarnedType: 'none',
+    },
+  ];
+};
+
+export const giftCardSavingsIn = (transactions: Transaction[]) =>
   round2(transactions
     .filter(t => t.type === 'debit' && !isStatsExcludedCategory(t.category || ''))
     .reduce((sum, t) => sum + (t.giftCardDiscount ? statsAmount({ ...t, giftCardDiscount: undefined }) - statsAmount(t) : 0), 0));
