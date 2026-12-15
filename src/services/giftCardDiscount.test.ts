@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { statsAmount } from '../utils';
 import { minifyPayload, expandPayload } from './backupCodec';
 import {
-  walletCostPool, discountFromPool, suggestGiftCardDiscount, giftCardSavingsIn, earnsGiftCardDiscount, poolDiscountRate,
+  walletCostPool, discountFromPool, suggestGiftCardDiscount, giftCardSavingsIn, earnsGiftCardDiscount, poolDiscountRate, backfillGiftCardDiscounts,
 } from './GiftCardDiscountService';
 import { resolveRewardLegPlan } from './RewardLegService';
 import type { Account, Transaction } from '../types';
@@ -129,5 +129,39 @@ describe('gift card discount on a split leg', () => {
     const cc = { ...anchor, category: 'CC Payment' };
     const { syncs } = resolveRewardLegPlan({ anchor: cc, storedAnchor: cc, transactions: [gcLoad, cc, leg], accounts });
     expect(syncs[0].patch.giftCardDiscount).toBeUndefined();
+  });
+});
+
+describe('backfilling gift card discounts', () => {
+  const dominos: Account = { id: 'w', name: 'Dominos Wallet', type: 'e_wallet', openingBalances: { '2026-09': 0 } };
+  const gcLoad = load('2026-09-14', 850, 705.5);
+
+  it('adds the discount to wallet spends that have none', () => {
+    const spend = row({ id: 's', date: '2026-10-24', amount: 340.21 });
+    const [, filled] = backfillGiftCardDiscounts([dominos], [gcLoad, spend]);
+    expect(filled.giftCardDiscount).toBe(57.84);
+  });
+
+  it('moves a passive exclusion that was the discount into the discount field', () => {
+    const spend = row({ id: 's', date: '2026-10-27', amount: 218.15, excludeFromStats: true, excludedAmount: 37.09 });
+    const [, filled] = backfillGiftCardDiscounts([dominos], [gcLoad, spend]);
+    expect(filled).toMatchObject({ giftCardDiscount: 37.09, excludeFromStats: false, excludedAmount: undefined });
+    expect(statsAmount(filled)).toBe(181.06);
+  });
+
+  it('keeps a passive exclusion that is something else, and a discount already saved', () => {
+    const shared = row({ id: 'a', date: '2026-10-24', amount: 340.21, excludeFromStats: true, excludedAmount: 200 });
+    const kept = row({ id: 'b', date: '2026-10-25', amount: 100, giftCardDiscount: 0 });
+    const [, s1, s2] = backfillGiftCardDiscounts([dominos], [gcLoad, shared, kept]);
+    expect(s1).toMatchObject({ giftCardDiscount: 57.84, excludeFromStats: true, excludedAmount: 200 });
+    expect(s2).toBe(kept);
+  });
+
+  it('leaves transfers, bank spends and undiscounted wallets alone', () => {
+    const bank: Account = { id: 'b', name: 'Canara', type: 'bank_account', openingBalances: {} };
+    const out = row({ id: 'o', date: '2026-10-24', amount: 100, category: 'Transfer' });
+    const bankSpend = row({ id: 'p', accountId: 'b', date: '2026-10-24', amount: 100 });
+    const txs = [gcLoad, out, bankSpend];
+    expect(backfillGiftCardDiscounts([dominos, bank], txs)).toEqual(txs);
   });
 });
