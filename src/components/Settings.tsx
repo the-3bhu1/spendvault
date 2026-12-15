@@ -960,7 +960,6 @@ export default function Settings() {
     recurringBills: data.recurringBills || [],
     debts: data.debts || [],
     theme: data.theme,
-    giftCardDiscountsBackfilled: data.giftCardDiscountsBackfilled,
   });
 
   // On Android we NEVER write to Directory.External (requires WRITE_EXTERNAL_STORAGE,

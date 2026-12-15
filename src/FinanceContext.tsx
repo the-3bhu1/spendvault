@@ -16,7 +16,6 @@ import {
   withInstantCashbacks, instantCashbacksOf, isStatsExcludedCategory,
 } from './utils';
 import { resolveRewardLegPlan } from './services/RewardLegService';
-import { backfillGiftCardDiscounts } from './services/GiftCardDiscountService';
 import { brandAssetTargets, ensureBrandAssetsFor } from './services/BrandmarkService';
 import { hashPin } from './services/pinHash';
 import { clearSmsQueue, createSmsQueueSaver, loadSmsQueue } from './services/smsQueueStore';
@@ -1075,11 +1074,6 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
         parsed.transactions = anchorCcSplitsOnCards(parsed.transactions || []);
 
         parsed.transactions = normalizeTransactionOrders(parsed.transactions || []);
-
-        if (!parsed.giftCardDiscountsBackfilled) {
-          parsed.transactions = backfillGiftCardDiscounts(parsed.accounts || [], parsed.transactions);
-          parsed.giftCardDiscountsBackfilled = true;
-        }
         return parsed;
       } catch (e) {
         console.error("Failed to parse local storage", e);
@@ -1097,8 +1091,7 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
       splitEvents: [],
       recurringBills: [],
       debts: [],
-      theme: 'dark',
-      giftCardDiscountsBackfilled: true
+      theme: 'dark'
     };
   });
 

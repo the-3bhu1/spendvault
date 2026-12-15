@@ -100,22 +100,6 @@ export const suggestGiftCardDiscount = (params: {
   return discountFromPool(walletCostPool(account, transactions, date, excludeIds), amount);
 };
 
-export const backfillGiftCardDiscounts = (accounts: Account[], transactions: Transaction[]): Transaction[] => {
-  const wallets = new Map(accounts.filter(isDiscountWallet).map(a => [a.id, a]));
-  if (wallets.size === 0) return transactions;
-  return transactions.map(t => {
-    const account = wallets.get(t.accountId);
-    if (!account || t.giftCardDiscount !== undefined || !affectsRupeeBalance(t) || !earnsGiftCardDiscount(account, t)) return t;
-    const discount = suggestGiftCardDiscount({ account, transactions, date: t.date, amount: t.amount, excludeIds: new Set([t.id]) });
-    if (discount <= 0) return t;
-    const passiveWasTheDiscount = !!t.excludeFromStats && t.excludedAmount !== undefined
-      && Math.abs(t.excludedAmount - discount) < 0.01;
-    return passiveWasTheDiscount
-      ? { ...t, giftCardDiscount: discount, excludeFromStats: false, excludedAmount: undefined }
-      : { ...t, giftCardDiscount: discount };
-  });
-};
-
 export const giftCardSavingsIn = (transactions: Transaction[]) =>
   round2(transactions
     .filter(t => t.type === 'debit' && !isStatsExcludedCategory(t.category || ''))
