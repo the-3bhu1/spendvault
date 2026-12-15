@@ -343,9 +343,7 @@ Actions (Transactions tab):
   ("Paid from"), its leg gets the discount automatically. Transfers out of the wallet, Lending &
   Borrowing and other system categories never carry a discount. The ledger row shows a "₹12 GC
   discount" pill, and Insights shows the month's "Gift Card Savings" under Total Spend. Spends
-  logged before this feature got their discount once, automatically, the first time v2.4.0 opened;
-  where a spend's Passive exclusion was exactly that discount (entered by hand before), it was moved
-  into the discount so it is not taken off twice.
+  logged before this feature have no discount saved; opening one in the editor and saving it adds it.
   Changing the amount, date or account works the discount out again unless you typed your own.
 - Tag: in the editor, type a #tag. There are two tag types:
   - **Active tags** (shown by default in the tag picker dropdown) — for recurring tags like #food or #worktrip.

@@ -562,5 +562,4 @@ export interface FinanceData {
   recurringBills?: RecurringBill[];
   debts?: Debt[];
   theme?: 'light' | 'dark';
-  giftCardDiscountsBackfilled?: boolean;
 }

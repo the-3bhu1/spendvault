@@ -15,7 +15,7 @@ export const KEY_MAP: Record<string, string> = {
   version: 'v', exportedAt: 't', user: 'u', accounts: 'A', transactions: 'T',
   categories: 'C', tags: 'tg', eventTags: 'etg', customAccountTypes: 'X', cashbackStatements: 'S',
   categoryBudgets: 'CB',
-  splitEvents: 'E', recurringBills: 'R', theme: 'm', debts: 'H', giftCardDiscountsBackfilled: 'gcb',
+  splitEvents: 'E', recurringBills: 'R', theme: 'm', debts: 'H',
   // User fields
   email: 'ue', profileImage: 'upi', pinHash: 'uph', recoveryKeyHash: 'urk',
   biometricsEnabled: 'ube', autoLogSms: 'uas', enablePassiveTransactions: 'uep',
