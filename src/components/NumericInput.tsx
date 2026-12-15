@@ -43,7 +43,7 @@ export function NumericInput({ value, onValueChange, integer, allowNegative, max
   // Follow the outside value when it has moved on from what is typed — compared as numbers, so
   // "12." against 12 is NOT a change and the half-typed decimal survives.
   const [seen, setSeen] = useState(value);
-  if (value !== seen) {
+  if (!Object.is(value, seen)) {
     setSeen(value);
     const outside = asText(value);
     if (toNumber(outside) !== toNumber(text)) {

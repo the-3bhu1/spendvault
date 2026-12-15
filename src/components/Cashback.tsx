@@ -232,6 +232,7 @@ export default function Cashback({ embedded = false, showAll, onShowAllChange }:
     if (!isAutomatic && !depositAccountId) return;
 
     const realized = editingId === txId ? editingValue : expected;
+    if (isNaN(realized)) return;
     const st = statements[txId];
     const finalDepositAccountId = acc?.cashbackDestinationAccountId || (isAutomatic ? accountId : depositAccountId);
 
@@ -812,7 +813,7 @@ export default function Cashback({ embedded = false, showAll, onShowAllChange }:
                                     {isEditing ? (
                                       <div className="flex gap-3" style={{ marginLeft: '0.5rem' }}>
                                         <button className="btn btn-secondary" style={{ padding: '0.4rem', color: 'var(--text-muted)' }} onClick={() => setEditingId(null)}><X size={16} /></button>
-                                        <button className="btn btn-secondary" style={{ padding: '0.4rem', color: 'var(--success)' }} onClick={() => setConfirmingStatement({ txId, expected: st.expected, prevId: st.statementId, accountId: st.account.id })}><Check size={16} /></button>
+                                        <button className="btn btn-secondary" style={{ padding: '0.4rem', color: 'var(--success)' }} disabled={isNaN(editingValue)} onClick={() => setConfirmingStatement({ txId, expected: st.expected, prevId: st.statementId, accountId: st.account.id })}><Check size={16} /></button>
                                       </div>
                                     ) : (
                                       <div className="flex gap-3" style={{ marginLeft: '0.5rem' }}>
