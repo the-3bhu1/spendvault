@@ -7,8 +7,6 @@ export interface WalletCostPool {
   cost: number;
 }
 
-const EMPTY_POOL: WalletCostPool = { value: 0, cost: 0 };
-
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 export const isDiscountWallet = (account?: Pick<Account, 'type'> | null) =>
@@ -25,14 +23,22 @@ const paidForLoad = (t: Transaction) => {
   return isTransfer && paid !== undefined && paid >= 0 && paid < t.amount ? paid : t.amount;
 };
 
-const addAtCost = (pool: WalletCostPool, value: number, cost: number): WalletCostPool =>
-  ({ value: pool.value + value, cost: pool.cost + cost });
+type PoolState = WalletCostPool & { lastSpendRate: number };
 
-const drawDown = (pool: WalletCostPool, amount: number): WalletCostPool => {
-  if (pool.value <= 0 || amount >= pool.value - 0.005) return EMPTY_POOL;
+const addAtCost = (pool: PoolState, value: number, cost: number): PoolState =>
+  ({ ...pool, value: pool.value + value, cost: pool.cost + cost });
+
+const drawDown = (pool: PoolState, amount: number): PoolState => {
+  if (pool.value <= 0) return { ...pool, value: 0, cost: 0 };
   const rate = pool.cost / pool.value;
-  return { value: pool.value - amount, cost: pool.cost - amount * rate };
+  if (amount >= pool.value - 0.005) return { value: 0, cost: 0, lastSpendRate: rate };
+  return { value: pool.value - amount, cost: pool.cost - amount * rate, lastSpendRate: rate };
 };
+
+const isRefund = (t: Transaction) => (t.category || '').toLowerCase() === 'refunds';
+
+const credit = (pool: PoolState, t: Transaction): PoolState =>
+  addAtCost(pool, t.amount, isRefund(t) ? t.amount * pool.lastSpendRate : paidForLoad(t));
 
 export const walletCostPool = (
   account: Account,
@@ -44,7 +50,7 @@ export const walletCostPool = (
   const openings = account.openingBalances || {};
   const baseMonth = Object.keys(openings).filter(m => m <= asOfMonth).sort().pop() ?? null;
 
-  type Event = { date: string; rank: number; apply: (p: WalletCostPool) => WalletCostPool };
+  type Event = { date: string; rank: number; apply: (p: PoolState) => PoolState };
   const events: Event[] = [];
 
   Object.entries(account.balanceAdjustments || {})
@@ -60,15 +66,16 @@ export const walletCostPool = (
     .filter(t => !baseMonth || format(parseISO(t.date), 'yyyy-MM') >= baseMonth)
     .filter(t => t.date < asOfDate || (t.date === asOfDate && t.type === 'credit'))
     .forEach(t => events.push(t.type === 'credit'
-      ? { date: t.date, rank: 1, apply: p => addAtCost(p, t.amount, paidForLoad(t)) }
+      ? { date: t.date, rank: 1, apply: p => credit(p, t) }
       : { date: t.date, rank: 2, apply: p => drawDown(p, t.amount) }));
 
   const opening = baseMonth ? openings[baseMonth] || 0 : 0;
-  const start = opening > 0 ? { value: opening, cost: opening } : EMPTY_POOL;
+  const start: PoolState = { value: Math.max(0, opening), cost: Math.max(0, opening), lastSpendRate: 1 };
 
-  return events
+  const { value, cost } = events
     .sort((a, b) => a.date.localeCompare(b.date) || a.rank - b.rank)
     .reduce((pool, e) => e.apply(pool), start);
+  return { value, cost };
 };
 
 export const discountFromPool = (pool: WalletCostPool, amount: number) => {

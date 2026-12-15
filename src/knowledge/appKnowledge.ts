@@ -322,8 +322,11 @@ Actions (Transactions tab):
   balance actually COST, not its face value. Each wallet keeps a running pool of balance and what was
   paid for it: a Transfer logged with "Custom amount" (pay ₹480 from the bank, ₹500 lands in the
   Myntra wallet) adds ₹500 of balance that cost ₹480 — 4% off. Several loads at different discounts
-  blend into one average rate. Refunds, cashback and any other credit to the wallet count at full
-  value (cost = value), so later spends get a smaller discount, never a bigger one. When you log a
+  blend into one average rate. A Refund credited to the wallet comes back at the discount rate of
+  the wallet's most recent spend — the refunded money is the same discounted balance returning, so
+  a ₹510 refund of a 4%-off order costs ₹489.60 and keeps its discount when it is spent again (a
+  refund before the wallet's first spend counts at full value). Cashback, Income and any other
+  credit count at full value (cost = value). When you log a
   spend from that wallet, the editor shows a "Gift Card Discount" box pre-filled with the discount
   ("Balance bought at 4.0% off · Counted in Spends: ₹480") — a ₹300 spend gets ₹12. You can type
   over it; "Recalculate" puts the worked-out figure back. Only the part of a spend the wallet's

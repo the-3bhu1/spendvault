@@ -50,12 +50,37 @@ describe('gift card discount', () => {
     expect(spentOut).toEqual({ value: 0, cost: 0 });
   });
 
-  it('counts refunds and cashback at full value', () => {
+  it('counts cashback and other credits at full value, and a refund before any spend too', () => {
     const txs = [
       load('2026-12-01', 500, 480),
-      row({ date: '2026-12-02', type: 'credit', category: 'Refunds', amount: 500 }),
+      row({ date: '2026-12-02', type: 'credit', category: 'Cashback', amount: 100 }),
+      row({ date: '2026-12-02', type: 'credit', category: 'Refunds', amount: 400 }),
     ];
     expect(discountFromPool(walletCostPool(wallet, txs, '2026-12-03'), 1000)).toBe(20);
+  });
+
+  it('brings a refund back at the rate of the wallet\'s last spend', () => {
+    const txs = [
+      load('2026-12-01', 500, 480),
+      row({ date: '2026-12-02', amount: 500 }),
+      row({ date: '2026-12-03', type: 'credit', category: 'Refunds', amount: 200 }),
+    ];
+    expect(walletCostPool(wallet, txs, '2026-12-04')).toEqual({ value: 200, cost: 192 });
+  });
+
+  it('follows gift card money through two refunds into a later order', () => {
+    const txs = [
+      load('2026-11-22', 1076, 1032.96), row({ date: '2026-11-22', amount: 1076 }),
+      load('2026-11-24', 547, 525.12), row({ date: '2026-11-24', amount: 547 }),
+      row({ date: '2026-11-25', type: 'credit', category: 'Refunds', amount: 510 }),
+      row({ date: '2026-11-30', amount: 510 }),
+      row({ date: '2026-12-01', type: 'credit', category: 'Refunds', amount: 671 }),
+      row({ date: '2026-12-04', type: 'credit', category: 'Refunds', amount: 489.13 }),
+      row({ date: '2026-12-09', type: 'credit', category: 'Income', amount: 500 }),
+      load('2026-12-13', 276, 264.95),
+    ];
+    expect(suggestGiftCardDiscount({ account: wallet, transactions: txs, date: '2026-11-30', amount: 510 })).toBe(20.4);
+    expect(suggestGiftCardDiscount({ account: wallet, transactions: txs, date: '2026-12-13', amount: 1936.13 })).toBe(57.46);
   });
 
   it('never prices a balance above its value when a transfer charged a fee', () => {
