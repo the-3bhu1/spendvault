@@ -6,7 +6,8 @@ The developer starts the app with one click: the IDE's Run and Debug config
 **"SpendVault: dev server + Chrome"** (`.vscode/launch.json`). Its pre-launch task
 (`.vscode/tasks.json` → `scripts/dev/dev-server.mjs`) starts `npm run dev` on 5173, or reuses a
 server already there, and then opens Chrome on http://localhost:5173 with remote-debugging port
-**9222**. They watch that window, and Vite hot-reloads your edits into it live.
+**9222**. They watch that window, and Vite hot-reloads your edits into it live. Stopping the debug session
+stops the dev server too (the config's `postDebugTask`), so 5173 and 9222 go down together.
 
 - Drive that window, and only that window: `npm run sv -- status` checks that it's up, and scripts
   `import { connectApp } from './scripts/dev/sv.mjs'` (absolute path from elsewhere) to get its app

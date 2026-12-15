@@ -14,6 +14,7 @@
       "request": "launch",
       "name": "SpendVault: dev server + Chrome",
       "preLaunchTask": "dev server",
+      "postDebugTask": "stop dev server",
       "url": "http://localhost:5173",
       "webRoot": "${workspaceFolder}/src",
       "runtimeArgs": ["--remote-debugging-port=9222"]
