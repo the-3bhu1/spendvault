@@ -2,7 +2,7 @@ import { lazy, Suspense, useState, useEffect, useLayoutEffect, useRef } from 're
 import { Home, Wallet, ReceiptText, Users, Sparkles, LayoutGrid, ChevronRight, Calendar, HandCoins, LogOut, MessageSquare, X } from 'lucide-react';
 import Dashboard from './components/Dashboard';
 import Accounts from './components/Accounts';
-import Transactions, { type TransactionsFilterRequest } from './components/Transactions';
+import Transactions, { type TransactionsFilterRequest, type TransactionsLogRequest } from './components/Transactions';
 import SplashScreen from './components/SplashScreen';
 import TransparentLogo from './components/TransparentLogo';
 import ProfileAvatar from './components/ProfileAvatar';
@@ -64,6 +64,11 @@ function App() {
   const [txFilterRequest, setTxFilterRequest] = useState<TransactionsFilterRequest | null>(null);
   const openTransactionsFor = (accountId: string) => {
     setTxFilterRequest({ accountId, nonce: Date.now() });
+    setActiveTab('transactions');
+  };
+  const [txLogRequest, setTxLogRequest] = useState<TransactionsLogRequest | null>(null);
+  const openLogFormWith = (prefill: TransactionsLogRequest['prefill'], onSaved?: () => void) => {
+    setTxLogRequest({ prefill, onSaved, nonce: Date.now() });
     setActiveTab('transactions');
   };
   const [isHubOpen, setIsHubOpen] = useState(false);
@@ -489,11 +494,11 @@ function App() {
       <main className="container flex-col gap-8 main-content" style={{ marginTop: 0 }}>
         {/* Persistent Tabs (preserve scroll) */}
         <div className="fade-in" style={{ display: activeTab === 'accounts' ? 'block' : 'none' }}>
-          <Accounts onViewStatement={(acc) => setSelectedAccountForStatement({ account: acc })} reveal={accountReveal} />
+          <Accounts onViewStatement={(acc) => setSelectedAccountForStatement({ account: acc })} reveal={accountReveal} onLogTransaction={openLogFormWith} />
         </div>
         
         <div className="fade-in" style={{ display: activeTab === 'transactions' ? 'block' : 'none' }}>
-          <Transactions filterRequest={txFilterRequest} />
+          <Transactions filterRequest={txFilterRequest} logRequest={txLogRequest} />
         </div>
 
         {/* Dynamic/Resetting Tabs (unmount on change to reset scroll) */}

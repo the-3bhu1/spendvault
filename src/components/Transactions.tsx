@@ -4,7 +4,7 @@ import { format } from 'date-fns';
 import { useFinance } from '../FinanceContext';
 import { ScrollToTopButton } from './ScrollToTopButton';
 import type { Transaction, TransactionType, Account, InvestmentKind } from '../types';
-import { formatCurrency, formatAmount, formatDateString, getCurrentMonthStr, isStatsExcludedCategory, isInvestmentCategory, INVESTMENT_KIND_OPTIONS, investmentKindLabel, getInvestmentKind, isCountableTransaction, isExternalRewardSource, isPointsDenominated, getRewardSplits, rewardSplitAnchorOf, rewardSplitOfLeg, rewardSplitTotal, rewardSplitGross, accountNameOf, linkedGroupOf, applyVisibleReorder, dayOrderUpdates, sortDayByOrder } from '../utils';
+import { formatCurrency, formatAmount, formatDateString, getCurrentMonthStr, isStatsExcludedCategory, statsAmount, isInvestmentCategory, INVESTMENT_KIND_OPTIONS, investmentKindLabel, getInvestmentKind, isCountableTransaction, isExternalRewardSource, isPointsDenominated, getRewardSplits, rewardSplitAnchorOf, rewardSplitOfLeg, rewardSplitTotal, rewardSplitGross, accountNameOf, linkedGroupOf, applyVisibleReorder, dayOrderUpdates, sortDayByOrder } from '../utils';
 import { Wallet, ArrowRightLeft, Calendar, Activity, X, Search, Smartphone, ChevronRight, ChevronDown, Hash, Shapes, Layers, Sparkles, Loader2, Filter } from 'lucide-react';
 import { CustomPicker } from './CustomPicker';
 import ConfirmDialog from './ConfirmDialog';
@@ -286,6 +286,11 @@ function TransactionRow({ tx, acc, isFirst, isLast, onEdit, onDelete, onMoveBy, 
                   </span>
                 ) : null;
               })()}
+              {(tx.giftCardDiscount ?? 0) > 0 && tx.type === 'debit' && (
+                <span className="metric-pill truncate" style={{ flexShrink: 0, maxWidth: '100%' }}>
+                  {formatCurrency(tx.giftCardDiscount as number)} GC discount
+                </span>
+              )}
               {(tx.tags || []).slice(0, 2).map(tag => (
                 <span key={tag} className="tag-pill truncate" style={{ flexShrink: 0, maxWidth: '100%' }}>#{tag}</span>
               ))}
@@ -540,7 +545,13 @@ export interface TransactionsFilterRequest {
   nonce: number;
 }
 
-export default function Transactions({ filterRequest }: { filterRequest?: TransactionsFilterRequest | null } = {}) {
+export interface TransactionsLogRequest {
+  prefill: Partial<Transaction>;
+  nonce: number;
+  onSaved?: () => void;
+}
+
+export default function Transactions({ filterRequest, logRequest }: { filterRequest?: TransactionsFilterRequest | null; logRequest?: TransactionsLogRequest | null } = {}) {
   const { data, smsQueue, smsScreening, removeFromSmsQueue, reorderTransactions, deleteTransaction } = useFinance();
 
   const ACCOUNT_TYPE_ORDER = ['bank_account', 'credit_card', 'debit_card', 'cash', 'e_wallet', 'gift_card', 'rewards', 'stocks', 'mutual_funds', 'commodity'];
@@ -566,6 +577,7 @@ export default function Transactions({ filterRequest }: { filterRequest?: Transa
   // Prefill handed to the log form when something other than a blank "add" opens it: a parsed SMS.
   const [modalPrefill, setModalPrefill] = useState<Partial<Transaction> | undefined>(undefined);
   const [modalPaySrc, setModalPaySrc] = useState('');
+  const onRequestSaved = useRef<(() => void) | undefined>(undefined);
 
   const processNextSms = () => {
     if (smsQueue.length > 0 && !isModalOpen) {
@@ -695,6 +707,18 @@ export default function Transactions({ filterRequest }: { filterRequest?: Transa
     [format(new Date(), 'yyyy-MM')]: true
   });
 
+  useEffect(() => {
+    if (!logRequest) return;
+    setEditId(null);
+    setModalPrefill(logRequest.prefill);
+    setModalPaySrc('');
+    setFocusSplitOnOpen(false);
+    setFocusSplitIndex(0);
+    onRequestSaved.current = logRequest.onSaved;
+    setIsModalOpen(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [logRequest?.nonce]);
+
   // A request from another screen replaces whatever filters were set here: "view all of this card"
   // means exactly that, not that card within a search left over from earlier. The account filter
   // also matches purchases made with a linked debit card (paidViaCardId), so a card id works as is.
@@ -808,12 +832,12 @@ export default function Transactions({ filterRequest }: { filterRequest?: Transa
 
   const filteredIncome = filteredTransactions.reduce((sum, tx) => {
     if (isStatsExcludedCategory(tx.category)) return sum;
-    const effectiveAmount = tx.amount - (tx.excludedAmount || (tx.excludeFromStats ? tx.amount : 0));
+    const effectiveAmount = statsAmount(tx);
     return sum + (tx.type === 'credit' ? effectiveAmount : 0);
   }, 0);
   const filteredSpend = filteredTransactions.reduce((sum, tx) => {
     if (isStatsExcludedCategory(tx.category)) return sum;
-    const effectiveAmount = tx.amount - (tx.excludedAmount || (tx.excludeFromStats ? tx.amount : 0));
+    const effectiveAmount = statsAmount(tx);
     return sum + (tx.type === 'debit' ? effectiveAmount : 0);
   }, 0);
 
@@ -1292,12 +1316,12 @@ export default function Transactions({ filterRequest }: { filterRequest?: Transa
                         });
                         const dailyIncome = txs.reduce((sum, t) => {
                           if (isStatsExcludedCategory(t.category)) return sum;
-                          const effectiveAmount = t.amount - (t.excludedAmount || (t.excludeFromStats ? t.amount : 0));
+                          const effectiveAmount = statsAmount(t);
                           return sum + (t.type === 'credit' ? effectiveAmount : 0);
                         }, 0);
                         const dailySpend = txs.reduce((sum, t) => {
                           if (isStatsExcludedCategory(t.category)) return sum;
-                          const effectiveAmount = t.amount - (t.excludedAmount || (t.excludeFromStats ? t.amount : 0));
+                          const effectiveAmount = statsAmount(t);
                           return sum + (t.type === 'debit' ? effectiveAmount : 0);
                         }, 0);
                         // Target date for Starbucks/Uber/Netflix demo transactions is getRelativeDate(0) which is today.
@@ -1519,16 +1543,18 @@ export default function Transactions({ filterRequest }: { filterRequest?: Transa
         <LogTransactionForm
           // The form seeds once per mount, so the key is what makes a different entry point
           // (a specific edit vs. a blank add) re-seed even if one arrives while the form is open.
-          key={editId ?? 'new'}
+          key={editId ?? `new-${logRequest?.nonce ?? 0}`}
           editId={editId}
           initialData={modalPrefill}
           initialPaymentSourceAccountId={modalPaySrc}
           focusSplit={focusSplitOnOpen}
           focusSplitIndex={focusSplitIndex}
           sms={{ processing: processingSms, onDiscard: () => removeFromSmsQueue(0) }}
+          onSuccess={() => onRequestSaved.current?.()}
           onClose={() => {
             setIsModalOpen(false);
             setProcessingSms(false);
+            onRequestSaved.current = undefined;
           }}
         />
       )}

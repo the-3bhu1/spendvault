@@ -42,6 +42,7 @@
 // decision can be read — and tested — side by side.
 import type { Account, RewardSplitLeg, Transaction } from '../types';
 import { getRewardSplits, isPointsDenominated } from '../utils';
+import { earnsGiftCardDiscount, suggestGiftCardDiscount } from './GiftCardDiscountService';
 
 /** Legs that could be one of this split's redemptions. Cashback legs are never one, and the anchor
  *  is not its own leg — a card redeeming its OWN points puts both on the same account, so the id is
@@ -58,6 +59,7 @@ export interface RewardLegPatch {
    *  rupee wallet has to flip it, or the wallet is debited nothing at all. */
   isRewardTransaction: boolean;
   points?: number;
+  giftCardDiscount?: number;
 }
 
 export interface RewardLegPlan {
@@ -69,7 +71,17 @@ export interface RewardLegPlan {
 
 const EMPTY_PLAN: RewardLegPlan = { syncs: [], deletes: [] };
 
-const patchFor = (split: RewardSplitLeg, anchor: Transaction, leg: Transaction, accounts: Account[]): RewardLegPatch => {
+const legGiftCardDiscount = (
+  source: Account | undefined, amount: number, anchor: Transaction, leg: Transaction, transactions: Transaction[],
+) => {
+  if (anchor.category?.toLowerCase() === 'cc payment') return undefined;
+  if (!earnsGiftCardDiscount(source, { type: 'debit', category: anchor.category })) return undefined;
+  const unchanged = leg.accountId === source?.id && leg.date === anchor.date && Math.abs(leg.amount - amount) < 0.005;
+  if (unchanged && leg.giftCardDiscount !== undefined) return leg.giftCardDiscount;
+  return suggestGiftCardDiscount({ account: source, transactions, date: anchor.date, amount, excludeIds: new Set([leg.id]) }) || undefined;
+};
+
+const patchFor = (split: RewardSplitLeg, anchor: Transaction, leg: Transaction, accounts: Account[], transactions: Transaction[]): RewardLegPatch => {
   const source = accounts.find(a => a.id === split.accountId);
   const isCCPayment = anchor.category?.toLowerCase() === 'cc payment';
   return {
@@ -81,6 +93,7 @@ const patchFor = (split: RewardSplitLeg, anchor: Transaction, leg: Transaction, 
     description: isCCPayment ? leg.description : `Paid toward: ${anchor.description}`,
     isRewardTransaction: isPointsDenominated(source),
     points: split.points,
+    giftCardDiscount: legGiftCardDiscount(source, Number(split.amount) || 0, anchor, leg, transactions),
   };
 };
 
@@ -144,7 +157,7 @@ export function resolveRewardLegPlan(params: {
 
   const syncs = [...matched.entries()].map(([i, leg]) => ({
     legId: leg.id,
-    patch: patchFor(nextSplits[i], anchor, leg, accounts),
+    patch: patchFor(nextSplits[i], anchor, leg, accounts, transactions),
   }));
   // Anything the stored split owned and no current source claimed has lost its funding: the source
   // was dropped, cleared, or turned into a one-time reward. Same outcome for all three.

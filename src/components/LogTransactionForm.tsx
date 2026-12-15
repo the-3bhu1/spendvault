@@ -10,6 +10,8 @@ import CustomDatePicker from './CustomDatePicker';
 import { getCategoryIcon, getAccountTypeIcon, getAccountGroupLabel, getInvestmentKindIcon, sortByAccountType } from './transactionIcons';
 import { scrollToFirstError } from '../utils/formErrors';
 import { existingLegIdForSplit, isRewardSplitChildRow } from '../services/RewardLegService';
+import { earnsGiftCardDiscount, walletCostPool, discountFromPool, poolDiscountRate, suggestGiftCardDiscount } from '../services/GiftCardDiscountService';
+import { NumericInput } from './NumericInput';
 
 // THE log/edit-transaction form. Single implementation, shared by every entry point:
 //   - the main Ledger (add, edit, SMS-driven prefill)
@@ -246,6 +248,28 @@ export const LogTransactionForm: React.FC<LogTransactionFormProps> = ({
    * ₹100 describes a rate nobody was paid at. The same reasoning already governs the card's own
    * delayed reward (see cardRewardOn): a rate applies to money the account actually put in. */
   const primaryDebit = Math.max(0, (Number(newTx.amount) || 0) - rewardTotal);
+
+  const [gcDiscountOverride, setGcDiscountOverride] = useState<string | null>(null);
+  const [gcSeed, setGcSeed] = useState<{ accountId: string; date: string; amount: number; value: number } | null>(null);
+  const gcAccount = data.accounts.find(a => a.id === newTx.accountId);
+  const gcEditingSplitChild = useMemo(() => isRewardSplitChildRow(editId, data.transactions), [editId, data.transactions]);
+  const gcEligible = !gcEditingSplitChild
+    && earnsGiftCardDiscount(gcAccount, { type: (newTx.type || 'debit') as TransactionType, category: newTx.category || '' });
+  const gcPool = useMemo(
+    () => (gcEligible && gcAccount && newTx.date
+      ? walletCostPool(gcAccount, data.transactions, newTx.date as string, new Set(editId ? [editId] : []))
+      : null),
+    [gcEligible, gcAccount, newTx.date, data.transactions, editId],
+  );
+  const gcSuggested = gcPool ? discountFromPool(gcPool, primaryDebit) : 0;
+  const gcSeedHolds = !!gcSeed && gcSeed.accountId === newTx.accountId && gcSeed.date === newTx.date
+    && Math.abs(gcSeed.amount - primaryDebit) < 0.005;
+  const gcDiscount = !gcEligible
+    ? 0
+    : Math.min(
+      primaryDebit,
+      gcDiscountOverride !== null ? (parseFloat(gcDiscountOverride) || 0) : (gcSeedHolds ? gcSeed!.value : gcSuggested),
+    );
   const [activeSplit, setActiveSplit] = useState(0);
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
   const [newTagInput, setNewTagInput] = useState('');
@@ -412,6 +436,10 @@ export const LogTransactionForm: React.FC<LogTransactionFormProps> = ({
     setShowRewardSplit(isSplitBankLeg || getRewardSplits(sanitizedTx).length > 0);
     setNewTx(sanitizedTx);
     syncInputStrings(sanitizedTx);
+    setGcDiscountOverride(null);
+    setGcSeed(tx.giftCardDiscount !== undefined
+      ? { accountId: tx.accountId, date: tx.date, amount: tx.amount, value: tx.giftCardDiscount }
+      : null);
     /* The carousel's cards. Read off the ANCHOR (which for a bank-leg edit is the card leg, not this
        row) so leg ids resolve against the links that actually hold the legs, and each card's field is
        rendered in rupees, the unit every source shares — see splitDraftsFrom. */
@@ -1242,6 +1270,9 @@ export const LogTransactionForm: React.FC<LogTransactionFormProps> = ({
         // account's SEPARATE points ledger, which only a card has. A rewards wallet counted in Chips
         // still has one rupee ledger, and this leg is what draws it down.
         isRewardTransaction: isPointsDenominated(rewardsSourceAcc),
+        giftCardDiscount: !isCCPayment && earnsGiftCardDiscount(rewardsSourceAcc, { type: 'debit', category: newTx.category as string })
+          ? (suggestGiftCardDiscount({ account: rewardsSourceAcc, transactions: data.transactions, date: newTx.date as string, amount: Number(source.amount) || 0 }) || undefined)
+          : undefined,
         linkedTransactionIds: [(anchorOnCounterpart && cardAnchorId) ? cardAnchorId : mainTxId]
       });
     });
@@ -1382,6 +1413,12 @@ export const LogTransactionForm: React.FC<LogTransactionFormProps> = ({
       // Clamped to what is actually stored: a stale exclusion (e.g. the split was raised after the
       // passive amount was set) must never exceed the amount, or the row reads as fully passive.
       excludedAmount: passiveOn ? anchorExcluded : undefined,
+      giftCardDiscount: gcEditingSplitChild
+        ? (() => {
+          const stored = data.transactions.find(t => t.id === editId)?.giftCardDiscount;
+          return stored !== undefined ? Math.min(stored, mainAccountAmount) : undefined;
+        })()
+        : (gcEligible && (gcDiscount > 0 || gcSuggested > 0) ? Math.min(gcDiscount, mainAccountAmount) : undefined),
       paymentSourceAccountId: paymentSourceAccountId,
       ...investmentFields,
       numberOfShares: investmentKind ? newTx.numberOfShares : undefined,
@@ -3285,6 +3322,41 @@ export const LogTransactionForm: React.FC<LogTransactionFormProps> = ({
         )}
 
 
+
+        {gcEligible && ((gcPool?.value ?? 0) > 0 || gcDiscount > 0 || gcSuggested > 0) && (
+          <div className="flex-col gap-2 gc-discount-panel" style={{ marginBottom: '1rem', padding: '1rem', background: 'var(--bg-hover)', borderRadius: '12px', border: '1px solid var(--border-color)' }}>
+            <div className="flex justify-between row-with-action align-center">
+              <div className="flex-col">
+                <span className="text-xs font-bold text-muted uppercase" style={{ letterSpacing: '1px' }}>Gift Card Discount</span>
+                <span className="text-xs text-muted" style={{ fontSize: '0.65rem' }}>
+                  {gcPool && poolDiscountRate(gcPool) > 0
+                    ? `Balance bought at ${(poolDiscountRate(gcPool) * 100).toFixed(1)}% off`
+                    : 'No discounted balance on this account'}
+                  {` · Counted in Spends: ${formatCurrency(Math.max(0, primaryDebit - gcDiscount - (data.user?.enablePassiveTransactions && newTx.excludeFromStats
+                    ? Math.min(newTx.excludedAmount ?? (Number(newTx.amount) || 0), primaryDebit)
+                    : 0)))}`}
+                </span>
+              </div>
+              {(gcDiscountOverride !== null || (gcSeedHolds && Math.abs(gcSeed!.value - gcSuggested) >= 0.005)) && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  style={{ padding: '0.4rem 0.8rem', borderRadius: '8px', fontSize: '0.75rem' }}
+                  onClick={() => { setGcDiscountOverride(null); setGcSeed(null); }}
+                >
+                  Recalculate
+                </button>
+              )}
+            </div>
+            <NumericInput
+              className="input-field"
+              style={{ height: '38px', fontSize: '0.9rem' }}
+              value={gcDiscountOverride !== null ? gcDiscountOverride : gcDiscount}
+              onValueChange={text => setGcDiscountOverride(text)}
+              placeholder="0"
+            />
+          </div>
+        )}
 
         {data.user?.enablePassiveTransactions && !isStatsExcludedCategory(newTx.category || '') && (
           <div ref={passiveLogRef} className="flex-col gap-3" style={{ marginBottom: '1rem', padding: '1rem', background: 'var(--bg-hover)', borderRadius: '12px', border: '1px solid var(--border-color)' }}>

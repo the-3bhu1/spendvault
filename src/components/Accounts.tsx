@@ -14,10 +14,11 @@ import BankDetailsFields from './BankDetailsFields';
 import { BankDetailsSheet } from './BankDetailsSheet';
 import { bankDetailsErrors, cleanBankDetails, maskedAccountNumber } from '../services/bankDetails';
 import { giftCardDaysLeft, GIFT_CARD_WARN_DAYS } from '../services/GiftCardService';
+import { giftCardPurchasePrefill, giftCardPurchaseLogged } from '../services/GiftCardDiscountService';
 import { getAccountEmoji } from './transactionIcons';
 import { NumericInput } from './NumericInput';
 import ConfirmDialog from './ConfirmDialog';
-import type { Account, AccountType, CardDetails, CardFees, CardNetwork, BrandKey, IssuerMark, RoundingRule, EPFContributionBasis, EPFSalaryRevision } from '../types';
+import type { Account, AccountType, Transaction, CardDetails, CardFees, CardNetwork, BrandKey, IssuerMark, RoundingRule, EPFContributionBasis, EPFSalaryRevision } from '../types';
 import { notifyLogosUpdated } from '../services/LogoService';
 import { CardBrandLogo, CardIssuerMark, brandLabel, BRAND_INK } from './CardBrandLogo';
 import { resolveCardIssuer, resolveIssuerMark, linkedBankOf, cardMovableTransactions, debitCardMonthSpend } from '../utils';
@@ -173,7 +174,7 @@ const ACCOUNT_NAME_PLACEHOLDER: Record<string, string> = {
   offset: 'e.g. Trip Offsets',
 };
 
-export default function Accounts({ onViewStatement, reveal }: { onViewStatement: (acc: Account) => void; reveal?: { id: string; n: number } | null }) {
+export default function Accounts({ onViewStatement, reveal, onLogTransaction }: { onViewStatement: (acc: Account) => void; reveal?: { id: string; n: number } | null; onLogTransaction?: (prefill: Partial<Transaction>, onSaved: () => void) => void }) {
   const { data, addAccount, updateAccount, archiveAccount, restoreAccount, addTransaction } = useFinance();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
@@ -183,6 +184,8 @@ export default function Accounts({ onViewStatement, reveal }: { onViewStatement:
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [linkConfirm, setLinkConfirm] = useState<{ cardName: string; bankName: string; moving: number; ownBalance: number } | null>(null);
   const [cardPromptBank, setCardPromptBank] = useState<Account | null>(null);
+  const [gcPurchasePrompt, setGcPurchasePrompt] = useState<{ account: Account; value: number; month: string } | null>(null);
+  const [gcPurchaseSaved, setGcPurchaseSaved] = useState<{ id: string; month: string } | null>(null);
   const [datePickerTarget, setDatePickerTarget] = useState<{ type: 'joining' | 'revision' | 'cardOpened' | 'giftExpiry'; index?: number } | null>(null);
   // How the open card charges. Held beside newAccount rather than derived from it on every render:
   // picking 'Joining + annual' has to show the joining-fee box BEFORE anything is typed into it,
@@ -221,6 +224,9 @@ export default function Accounts({ onViewStatement, reveal }: { onViewStatement:
       } else if (cardPromptBank) {
         setCardPromptBank(null);
         e.preventDefault();
+      } else if (gcPurchasePrompt) {
+        setGcPurchasePrompt(null);
+        e.preventDefault();
       } else if (isModalOpen) {
         setIsModalOpen(false);
         e.preventDefault();
@@ -231,7 +237,16 @@ export default function Accounts({ onViewStatement, reveal }: { onViewStatement:
     };
     window.addEventListener('appBackButton', handleGlobalBack);
     return () => window.removeEventListener('appBackButton', handleGlobalBack);
-  }, [viewingCard, isModalOpen, deleteConfirmId, linkConfirm, cardPromptBank]);
+  }, [viewingCard, isModalOpen, deleteConfirmId, linkConfirm, cardPromptBank, gcPurchasePrompt]);
+
+  useEffect(() => {
+    if (!gcPurchaseSaved) return;
+    const card = data.accounts.find(a => a.id === gcPurchaseSaved.id);
+    if (card && giftCardPurchaseLogged(card.id, data.transactions)) {
+      updateAccount({ ...card, openingBalances: { ...card.openingBalances, [gcPurchaseSaved.month]: 0 } });
+    }
+    setGcPurchaseSaved(null);
+  }, [gcPurchaseSaved, data.accounts, data.transactions, updateAccount]);
 
   /* EVERY SYMBOL THAT STILL WANTS A PRICE, tagged with where to get it, deduped and sorted into one
      string. This is the effect's dependency, and it is a string rather than `data.accounts` on
@@ -1319,6 +1334,10 @@ export default function Accounts({ onViewStatement, reveal }: { onViewStatement:
 
     setIsModalOpen(false);
     if (!editId && accountData.type === 'bank_account') setCardPromptBank(accountData);
+    const giftCardValue = accountData.openingBalances?.[month] || 0;
+    if (!editId && accountData.type === 'gift_card' && giftCardValue > 0 && onLogTransaction) {
+      setGcPurchasePrompt({ account: accountData, value: giftCardValue, month });
+    }
   };
 
   /** "+ Details" on a bank tile: the account's edit form, its Bank Details block already open. */
@@ -3883,6 +3902,26 @@ export default function Accounts({ onViewStatement, reveal }: { onViewStatement:
           setCardPromptBank(null);
         }}
         onCancel={() => setCardPromptBank(null)}
+      />
+
+      <ConfirmDialog
+        isOpen={!!gcPurchasePrompt}
+        title={`Log the purchase of ${gcPurchasePrompt?.account.name}?`}
+        message={`Opens a ${formatCurrency(gcPurchasePrompt?.value || 0)} transfer into this card in Transactions. Pick the account you paid from and enter what you paid: a lower figure becomes the card's discount on later spends. The saved transfer replaces the opening balance; Not now keeps ${formatCurrency(gcPurchasePrompt?.value || 0)} as it is.`}
+        confirmLabel="Log purchase"
+        cancelLabel="Not now"
+        isDanger={false}
+        onConfirm={() => {
+          if (gcPurchasePrompt && onLogTransaction) {
+            const { account, value, month: openingMonth } = gcPurchasePrompt;
+            onLogTransaction(
+              giftCardPurchasePrefill(account, value, format(new Date(), 'yyyy-MM-dd')),
+              () => setGcPurchaseSaved({ id: account.id, month: openingMonth }),
+            );
+          }
+          setGcPurchasePrompt(null);
+        }}
+        onCancel={() => setGcPurchasePrompt(null)}
       />
 
       {/* Custom Date Picker Modal */}

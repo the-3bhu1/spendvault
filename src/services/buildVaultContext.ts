@@ -28,6 +28,7 @@ import {
   debtNetBalance,
   debtRunningBalances,
   linkedBankOf,
+  statsAmount,
 } from '../utils';
 import { format, parseISO, subMonths } from 'date-fns';
 import { calculateEPFProjection } from '../utils/epfEngine';
@@ -67,9 +68,7 @@ const TOP_N = 8;
 // Categories that are internal bookkeeping, not real spending — shared with Dashboard/Insights/Transactions.
 const isSystemCategory = (c: string) => isStatsExcludedCategory(c);
 
-// Spend net of any explicit exclusion (mirrors the effectiveAmount logic in Insights/Dashboard).
-const effectiveAmount = (t: Transaction) =>
-  t.amount - (t.excludedAmount || (t.excludeFromStats ? t.amount : 0));
+const effectiveAmount = statsAmount;
 
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june',
   'july', 'august', 'september', 'october', 'november', 'december'];
@@ -85,10 +84,11 @@ interface MonthStats {
   // Canara this month" is a question the UI invites — and one this context couldn't answer.
   incomeByAccount: Record<string, number>;
   byTag: Record<string, number>;
+  giftCardSavings: number;
 }
 
 function monthStats(data: FinanceData, month: string): MonthStats {
-  const stats: MonthStats = { spend: 0, income: 0, count: 0, byCategory: {}, byAccount: {}, incomeByAccount: {}, byTag: {} };
+  const stats: MonthStats = { spend: 0, income: 0, count: 0, byCategory: {}, byAccount: {}, incomeByAccount: {}, byTag: {}, giftCardSavings: 0 };
   data.transactions.filter(t => t.date.startsWith(month)).forEach(t => {
     // Insights headlines a transaction count, so quote the same number it does — the shared
     // rule drops system categories, cashback/reward auto-logs and fully passive rows.
@@ -98,6 +98,7 @@ function monthStats(data: FinanceData, month: string): MonthStats {
     if (t.type === 'debit') {
       if (amt <= 0) return;
       stats.spend += amt;
+      if (t.giftCardDiscount) stats.giftCardSavings += statsAmount({ ...t, giftCardDiscount: undefined }) - amt;
       stats.byCategory[t.category] = (stats.byCategory[t.category] || 0) + amt;
       const acc = data.accounts.find(a => a.id === t.accountId);
       const name = acc?.name || 'Unknown';
@@ -302,7 +303,7 @@ function buildSummary(data: FinanceData): string {
     const m = format(subMonths(parseISO(`${currentMonth}-01`), offset), 'yyyy-MM');
     const s = monthStats(data, m);
     out.push(`\n### ${monthLabel(m)}${offset === 0 ? ' (current)' : ''}`);
-    out.push(`  Total spend: ${formatCurrency(s.spend)} · Income: ${formatCurrency(s.income)} · Transactions: ${s.count}`);
+    out.push(`  Total spend: ${formatCurrency(s.spend)} · Income: ${formatCurrency(s.income)} · Transactions: ${s.count}${s.giftCardSavings > 0 ? ` · Gift card savings (already taken off spend): ${formatCurrency(s.giftCardSavings)}` : ''}`);
     out.push('  By category:');
     out.push(topEntries(s.byCategory));
     if (offset === 0) {
@@ -476,7 +477,8 @@ function buildSlice(data: FinanceData, query: string): string {
             }`).join(' + ')
           }`
         : '';
-      return `${t.date} | ${t.description} | ${t.type === 'debit' ? '-' : '+'}${formatCurrency(t.amount)} | ${t.category} | ${acct}${tagStr}${split}`;
+      const gcDiscount = t.giftCardDiscount ? ` | gift card discount ${formatCurrency(t.giftCardDiscount)} (counts ${formatCurrency(t.amount - t.giftCardDiscount)} in Spends)` : '';
+      return `${t.date} | ${t.description} | ${t.type === 'debit' ? '-' : '+'}${formatCurrency(t.amount)} | ${t.category} | ${acct}${tagStr}${split}${gcDiscount}`;
     });
 
   const header = filtered

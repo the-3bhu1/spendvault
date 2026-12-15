@@ -136,8 +136,10 @@ export const isStatsExcludedCategory = (category: string) =>
 // either the whole amount or a stated portion of it (see Settings' explainer), and every stats
 // surface has to apply the same carve-out or two screens will disagree about the same month.
 // Pairs with isStatsExcludedCategory: that one drops the row entirely, this one shrinks it.
-export const statsAmount = (tx: Pick<Transaction, 'amount' | 'excludedAmount' | 'excludeFromStats'>) =>
-  tx.amount - (tx.excludedAmount || (tx.excludeFromStats ? tx.amount : 0));
+export const statsAmount = (tx: Pick<Transaction, 'amount' | 'excludedAmount' | 'excludeFromStats' | 'giftCardDiscount'>) => {
+  const counted = tx.amount - (tx.excludedAmount || (tx.excludeFromStats ? tx.amount : 0));
+  return tx.giftCardDiscount ? Math.max(0, Math.round((counted - tx.giftCardDiscount) * 100) / 100) : counted;
+};
 
 // Determines whether a transaction is counted towards monthly transaction count totals.
 // System categories (transfers, cc payment, investments, etc.), cashback auto logs,
@@ -1663,7 +1665,7 @@ export const getCardGradients = (themeIndex: number, network?: CardNetwork, card
   return themes[index];
 };
 
-export const APP_VERSION = 'v2.3.4';
+export const APP_VERSION = 'v2.4.0';
 
 // Where support mail and Ask Vault answer reports go.
 export const SUPPORT_EMAIL = 'tribhuvankomarla@gmail.com';

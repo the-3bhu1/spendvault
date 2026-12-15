@@ -92,7 +92,14 @@ An account is any place money sits or is owed. Built-in types:
 - gift_card — shown as "Gift Card" in the picker and grouped under "Gift Cards". A brand voucher
   (Croma, Myntra, Amazon…): the account's name is the brand, and its starting "Card Value" is the
   opening balance. It works like an e-wallet: log a spend with the gift card as the account and its
-  balance goes down; a refund onto it goes up. To spend part of a bill from a voucher and the rest
+  balance goes down; a refund onto it goes up. Saving a NEW gift card asks "Log the purchase of
+  <card>?". "Log purchase" opens Transactions with a Transfer of the Card Value into the card already
+  filled in (Amount Received = the Card Value): pick the Account you paid from, change Amount to
+  what you actually paid (₹480 for a ₹500 card), choose a Cashback Mode if you paid by card, and
+  save. The saved transfer then stands in for the opening balance (the card's opening balance
+  becomes 0, so the ₹500 isn't counted twice), and the discount feeds the Gift Card Discount on
+  later spends. "Not now", or cancelling that form, keeps the Card Value as the opening balance and
+  logs nothing. To spend part of a bill from a voucher and the rest
   elsewhere, use the split ("Paid from") on the expense: gift cards are offered there like
   e-wallets and bank accounts. It counts in Wealth → Assets, in its own "Gift Cards" section (and
   filter pill). SpendVault CANNOT fetch a gift card's
@@ -318,6 +325,28 @@ Actions (Transactions tab):
   a ₹448 purchase paid with ₹86 of rewards can exclude the whole ₹448, which excludes ₹362 on the
   purchase and ₹86 on the reward leg, so the purchase contributes ₹0 to Spends. Exclude a smaller
   figure and the primary account's portion absorbs it first (₹400 excluded = ₹362 + ₹38).
+- Gift Card Discount: a spend from an e-wallet or gift card account counts in Spends at what its
+  balance actually COST, not its face value. Each wallet keeps a running pool of balance and what was
+  paid for it: a Transfer logged with "Custom amount" (pay ₹480 from the bank, ₹500 lands in the
+  Myntra wallet) adds ₹500 of balance that cost ₹480 — 4% off; the "Log purchase" prompt after
+  adding a gift card opens exactly that transfer. Several loads at different discounts
+  blend into one average rate. A Refund credited to the wallet comes back at the discount rate of
+  the wallet's most recent spend — the refunded money is the same discounted balance returning, so
+  a ₹510 refund of a 4%-off order costs ₹489.60 and keeps its discount when it is spent again (a
+  refund before the wallet's first spend counts at full value). Cashback, Income and any other
+  credit count at full value (cost = value). When you log a
+  spend from that wallet, the editor shows a "Gift Card Discount" box pre-filled with the discount
+  ("Balance bought at 4.0% off · Counted in Spends: ₹480") — a ₹300 spend gets ₹12. You can type
+  over it; "Recalculate" puts the worked-out figure back. Only the part of a spend the wallet's
+  balance covers is discounted. The discount is saved on the transaction when you log it, so a later
+  gift card load doesn't change past months. When a wallet pays PART of a purchase through a split
+  ("Paid from"), its leg gets the discount automatically. Transfers out of the wallet, Lending &
+  Borrowing and other system categories never carry a discount. The ledger row shows a "₹12 GC
+  discount" pill, and Insights shows the month's "Gift Card Savings" under Total Spend. Spends
+  logged before this feature got their discount once, automatically, the first time v2.4.0 opened;
+  where a spend's Passive exclusion was exactly that discount (entered by hand before), it was moved
+  into the discount so it is not taken off twice.
+  Changing the amount, date or account works the discount out again unless you typed your own.
 - Tag: in the editor, type a #tag. There are two tag types:
   - **Active tags** (shown by default in the tag picker dropdown) — for recurring tags like #food or #worktrip.
   - **Event / One-off tags** (hidden from the dropdown by default, but searchable when typing) — for
@@ -1083,7 +1112,9 @@ still in the picker but is never the one it opens on.
 Pick a month to see: total spend and income (vs. the previous month), top category, top account,
 biggest transaction, transaction count, spend by category / account / tag, weekend spend, recurring
 spend, a daily spend streak, and budget-vs-actual per category. All spend figures exclude the system
-categories above and respect exclude-from-stats. The Top Category and Biggest Expense highlights also
+categories above, respect exclude-from-stats, and count gift card spends net of their Gift Card
+Discount. Under Total Spend, "Gift Card Savings" is how much those discounts took off the month's
+spend (a fully excluded passive spend saves nothing there). The Top Category and Biggest Expense highlights also
 exclude the "Rent" category (a predictable recurring bill) so they surface your most notable
 unplanned spend — total spend and the category breakdown still include Rent.
 

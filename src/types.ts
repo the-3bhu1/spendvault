@@ -381,6 +381,7 @@ export interface Transaction {
   cashbackLevelId?: string; // ID of the specific CashbackRate selected
   excludeFromStats?: boolean;
   excludedAmount?: number;
+  giftCardDiscount?: number;
   recurringBillId?: string;
   paymentSourceAccountId?: string;
   paidViaCardId?: string;
@@ -561,4 +562,5 @@ export interface FinanceData {
   recurringBills?: RecurringBill[];
   debts?: Debt[];
   theme?: 'light' | 'dark';
+  giftCardDiscountsBackfilled?: boolean;
 }

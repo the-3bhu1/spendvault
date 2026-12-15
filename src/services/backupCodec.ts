@@ -15,7 +15,7 @@ export const KEY_MAP: Record<string, string> = {
   version: 'v', exportedAt: 't', user: 'u', accounts: 'A', transactions: 'T',
   categories: 'C', tags: 'tg', eventTags: 'etg', customAccountTypes: 'X', cashbackStatements: 'S',
   categoryBudgets: 'CB',
-  splitEvents: 'E', recurringBills: 'R', theme: 'm', debts: 'H',
+  splitEvents: 'E', recurringBills: 'R', theme: 'm', debts: 'H', giftCardDiscountsBackfilled: 'gcb',
   // User fields
   email: 'ue', profileImage: 'upi', pinHash: 'uph', recoveryKeyHash: 'urk',
   biometricsEnabled: 'ube', autoLogSms: 'uas', enablePassiveTransactions: 'uep',
@@ -34,7 +34,7 @@ export const KEY_MAP: Record<string, string> = {
   cashbackLevelId: 'cl', linkedTxId: 'lx',
   appliedBillingCycleYearMonth: 'abc', cycleMovedManually: 'cmm', recurringBillId: 'rbid',
   paymentSourceAccountId: 'psid', ccPaymentCycleTarget: 'ctar', isCCPaymentRecord: 'iscr',
-  counterpartAmount: 'cpa', paidViaCardId: 'pvc', linkedBankAccountId: 'lba',
+  counterpartAmount: 'cpa', giftCardDiscount: 'gcd', paidViaCardId: 'pvc', linkedBankAccountId: 'lba',
   isRecurring: 'isrc', transactionId: 'txid', expectedCashback: 'exc',
   name: 'n', isNcmcEnabled: 'z',
   // MOSTLY RETIRED: 'c'/'o' mapped Account.color/icon, neither of which exists on Account any more
