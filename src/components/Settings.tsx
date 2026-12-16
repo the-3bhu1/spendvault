@@ -15,6 +15,7 @@ import {
   setGeminiKey, clearGeminiKey, hasGeminiKey,
 } from '../services/GeminiConfig';
 import { getGeminiUsageToday, testGeminiKey } from '../services/GeminiService';
+import type { GeminiUsageToday } from '../services/GeminiUsage';
 import { invalidateCommodityCache } from '../services/MarketDataService';
 import { minifyPayload, expandPayload } from '../services/backupCodec';
 import { hashPin, sha256Hex, verifyPin } from '../services/pinHash';
@@ -818,8 +819,9 @@ export default function Settings() {
   const [geminiVendorInput, setGeminiVendorInput] = useState('');
   const [geminiKeySaved, setGeminiKeySaved] = useState(false);
   const [giftCardCheckOn, setGiftCardCheckOn] = useState(hasGiftCardGeminiConsent);
-  const [geminiUsage, setGeminiUsage] = useState<{ count: number; cap: number }>({ count: 0, cap: 50 });
+  const [geminiUsage, setGeminiUsage] = useState<GeminiUsageToday>(getGeminiUsageToday);
   const [geminiTestStatus, setGeminiTestStatus] = useState<'idle' | 'testing' | 'ok' | 'fail'>('idle');
+  const [geminiTestError, setGeminiTestError] = useState('');
 
   useEffect(() => {
     (async () => {
@@ -896,18 +898,62 @@ export default function Settings() {
     setWordmarkStatus(undefined);
   };
 
+  // Runs the key test (on `candidate` when given, else the saved key), shows the result under the
+  // key field and refreshes today's usage (the test is a Gemini request too).
+  const runGeminiKeyTest = async (candidate?: string) => {
+    setGeminiTestStatus('testing');
+    const r = await testGeminiKey(candidate);
+    setGeminiTestError(r.ok ? '' : r.reason);
+    setGeminiTestStatus(r.ok ? 'ok' : 'fail');
+    setGeminiUsage(getGeminiUsageToday());
+    return r;
+  };
+
   // AI Features view: save the shared Gemini key only. The vendor is configured separately.
+  // Replacing a key leaves every feature switch as it is; only Remove Key turns them off.
+  // The new key is tested BEFORE it is stored, so pasting a bad key over a working one can't lose
+  // the working one: a key Google rejects is never saved. Any other failure (offline, Gemini busy,
+  // quota, retired model) says nothing about the key, so it is saved and the user is told it isn't
+  // working yet.
   const handleSaveGeminiKey = async () => {
-    const keyEntered = geminiKeyInput.trim() !== '';
-    if (!keyEntered) return;
+    const candidate = geminiKeyInput.trim();
+    if (!candidate) return;
+    const hadKey = await hasGeminiKey();
+    const r = await runGeminiKeyTest(candidate);
+    setGeminiKeyInput('');
+
+    if (!r.ok && r.keyRejected) {
+      if (hadKey) {
+        // The saved key is untouched; don't leave a red "not working" line under it.
+        setGeminiTestStatus('idle');
+        showAlert("Google didn't accept this key, so your saved key was kept. Copy the new key again from aistudio.google.com and save it.", 'Key Not Saved');
+      } else {
+        showAlert("Google didn't accept this key, so it wasn't saved. Copy it again from aistudio.google.com and save it.", 'Key Not Saved');
+      }
+      return;
+    }
+
     try {
-      await setGeminiKey(geminiKeyInput.trim());
-      setGeminiKeyInput('');
-      setGeminiTestStatus('idle');
-      setGeminiKeySaved(await hasGeminiKey());
-      showAlert('Saved. Your Gemini key is stored in the device keystore, not in the app. It powers all AI features.', 'AI Features');
+      await setGeminiKey(candidate);
     } catch {
+      setGeminiTestStatus('idle');
       showAlert('Could not save the key to secure storage. Make sure your device has a screen lock (PIN/biometric) enabled.', 'Secure Storage Error');
+      return;
+    }
+    setGeminiKeySaved(await hasGeminiKey());
+    if (r.ok) {
+      // A first key (or one added after Remove Key, which switches these off) leaves the opt-in
+      // features off: name the ones still off, so the user knows to turn them on below.
+      const off = [
+        !data.user?.aiAssistant && 'Ask Vault Assistant',
+        !giftCardCheckOn && 'Gift Card Scan Check',
+        Capacitor.getPlatform() === 'android' && !data.user?.aiSmsFilter && 'Smarter SMS Filter',
+      ].filter((f): f is string => !!f);
+      const list = off.length > 1 ? `${off.slice(0, -1).join(', ')} and ${off[off.length - 1]}` : off[0];
+      const turnOn = !hadKey && list ? ` To use them, turn on ${list} below.` : '';
+      showAlert(`Saved, and the key works. It's stored in the device keystore, not in the app, and powers all AI features.${turnOn}`, 'AI Features');
+    } else {
+      showAlert(`The key is saved, but it isn't working yet. ${r.reason}`, 'Key Not Working');
     }
   };
 
@@ -917,12 +963,14 @@ export default function Settings() {
     setGeminiKeySaved(false);
     setGeminiTestStatus('idle');
     // Turning off the key disables every AI feature that depends on it (SMS filter, Ask Vault).
-    if (data.user && (data.user.aiSmsFilter || data.user.aiAssistant)) {
-      updateUser({ ...data.user, aiSmsFilter: false, aiAssistant: false });
+    if (data.user && (data.user.aiSmsFilter || data.user.aiAssistant || data.user.aiAssistantEntries)) {
+      updateUser({ ...data.user, aiSmsFilter: false, aiAssistant: false, aiAssistantEntries: false });
     }
     clearGiftCardGeminiConsent();
     setGiftCardCheckOn(false);
-    showAlert('Gemini key removed. AI features now fall back to manual entry (e.g. set a ₹/g per commodity account).', 'AI Features');
+    // Asset logos are deliberately not listed: Gemini only fills gaps in the built-in logo registry,
+    // and logos already found stay cached, so removing the key changes almost nothing there.
+    showAlert('Gemini key removed. Smarter SMS detection, Ask Vault and the gift card scan check are now off, and gold and silver prices are no longer fetched automatically (you can still set them yourself). To use them again, add a key and turn the ones you want back on.', 'AI Features');
   };
 
   // Commodity view: save the vendor (price reference) only.
@@ -2380,14 +2428,14 @@ export default function Settings() {
       </SubviewWrapper>
     );
   } else if (activeView === 'aiFeatures') {
-    // The shared Gemini key (BYOK) powers every AI feature. Usage bar reflects the real enforced
-    // grounded-call cap (commodity/logo lookups); the SMS filter is a cheap non-grounded call and
-    // does not consume it.
-    const FETCH_LIMIT = geminiUsage.cap;
-    const used = Math.min(geminiUsage.count, FETCH_LIMIT);
-    const pct = Math.min(geminiUsage.count / FETCH_LIMIT, 1) * 100;
-    const atLimit = geminiUsage.count >= FETCH_LIMIT;
+    // The shared Gemini key (BYOK) powers every AI feature. One bar: every Gemini request today, drawn
+    // against the safety cap of 50. The cap itself only stops Search-grounded price & logo lookups
+    // (see GeminiUsage.ts); the message below says so, and turns red only when that cap is reached.
+    const SAFETY_CAP = geminiUsage.searchCap;
+    const pct = Math.min(geminiUsage.all / SAFETY_CAP, 1) * 100;
+    const atLimit = geminiUsage.search >= SAFETY_CAP;
     const keyDirty = geminiKeyInput.trim() !== '';
+    const keyChecking = geminiTestStatus === 'testing';
     const smsFilterOn = !!data.user?.aiSmsFilter;
     viewContent = (
       <SubviewWrapper title="AI Features" onBack={() => setActiveView('main')}>
@@ -2412,34 +2460,37 @@ export default function Settings() {
                 spellCheck={false}
               />
             </div>
+            {geminiTestStatus === 'testing' && <span className="text-xs text-muted">Checking the key…</span>}
             {geminiTestStatus === 'ok' && <span className="text-xs" style={{ color: 'var(--success)' }}>✓ Key works.</span>}
-            {geminiTestStatus === 'fail' && <span className="text-xs" style={{ color: 'var(--danger)' }}>✕ Key test failed. Check the key and your connection.</span>}
+            {geminiTestStatus === 'fail' && <span className="text-xs" style={{ color: 'var(--danger)' }}>✕ {geminiTestError || 'Key test failed. Check the key and your connection.'}</span>}
             {geminiKeySaved && (
               <div className="flex-col gap-2">
                 <div className="flex justify-between row-with-action align-center" style={{ fontSize: '0.7rem' }}>
-                  <span className="text-mono text-muted" style={{ textTransform: 'uppercase', letterSpacing: '1px' }}>AI fetches today</span>
-                  <span className="text-mono font-bold" style={{ color: atLimit ? 'var(--danger)' : 'var(--accent)' }}>{used} / {FETCH_LIMIT}</span>
+                  <span className="text-mono text-muted" style={{ textTransform: 'uppercase', letterSpacing: '1px' }}>AI requests today</span>
+                  <span className="text-mono font-bold" style={{ color: atLimit ? 'var(--danger)' : 'var(--accent)' }}>{geminiUsage.all} / {SAFETY_CAP}</span>
                 </div>
                 <div style={{ height: '7px', background: 'var(--bg-hover)', borderRadius: '999px', overflow: 'hidden', border: '1px solid var(--border-color)' }}>
                   <div style={{ width: `${pct}%`, height: '100%', background: atLimit ? 'var(--danger)' : 'var(--accent)', borderRadius: '999px', transition: 'width 0.35s ease' }} />
                 </div>
                 <span className="text-xs text-muted">
-                  {atLimit ? 'Daily limit reached for grounded lookups — using cached/manual values until tomorrow.' : 'Grounded price/logo lookups refresh at most once an hour to stay within the limit.'}
+                  {atLimit
+                    ? `Today's safety limit is reached for price & logo lookups, so prices and logos use saved or manual values until tomorrow. The SMS filter, gift card check and Ask Vault keep working.`
+                    : `${SAFETY_CAP} is a safety limit SpendVault sets, not Google's quota. Only automatic price & logo lookups pause at ${SAFETY_CAP} a day; the SMS filter, gift card check and Ask Vault keep working past it.`}
                 </span>
               </div>
             )}
             <div className="flex gap-3">
               <button
                 className="btn btn-primary"
-                style={{ flex: 1, opacity: keyDirty ? 1 : 0.5, cursor: keyDirty ? 'pointer' : 'not-allowed' }}
-                disabled={!keyDirty}
+                style={{ flex: 1, opacity: keyDirty && !keyChecking ? 1 : 0.5, cursor: keyDirty && !keyChecking ? 'pointer' : 'not-allowed' }}
+                disabled={!keyDirty || keyChecking}
                 onClick={handleSaveGeminiKey}
-              >Save Key</button>
+              >{keyChecking && keyDirty ? 'Checking…' : 'Save Key'}</button>
               {geminiKeySaved && (
                 <button
                   className="btn btn-secondary"
                   disabled={geminiTestStatus === 'testing'}
-                  onClick={async () => { setGeminiTestStatus('testing'); const ok = await testGeminiKey(); setGeminiTestStatus(ok ? 'ok' : 'fail'); }}
+                  onClick={() => { void runGeminiKeyTest(); }}
                 >{geminiTestStatus === 'testing' ? 'Testing…' : 'Test'}</button>
               )}
               {geminiKeySaved && <button className="btn btn-secondary" onClick={handleClearGemini}>Remove Key</button>}
@@ -2463,10 +2514,30 @@ export default function Settings() {
                     showAlert('Add and save your Gemini key first to enable Ask Vault.', 'AI Features');
                     return;
                   }
-                  updateUser({ ...data.user!, aiAssistant: !data.user?.aiAssistant });
+                  // Turning Ask Vault off also turns off entry preparation, so turning it back on later
+                  // never brings that permission back without the user choosing it again.
+                  updateUser({ ...data.user!, aiAssistant: !data.user?.aiAssistant, ...(data.user?.aiAssistant ? { aiAssistantEntries: false } : {}) });
                 }}
               >{data.user?.aiAssistant ? 'Turn Off' : 'Turn On'}</button>
             </div>
+            {data.user?.aiAssistant && (
+              <div className="flex-col gap-2" style={{ borderTop: '1px solid var(--border-color)', paddingTop: '0.75rem' }}>
+                <span className="text-sm font-bold">Let Ask Vault prepare entries</span>
+                <span className="text-xs text-muted">
+                  Ask Vault can prepare expenses, income, transfers, bill payments and Lending &amp; Borrowing
+                  entries when you ask it to log something. Each one appears as a card in the chat, and nothing
+                  is saved until you tap it: transactions open the usual log form to review and save. It can't
+                  edit or delete anything.
+                </span>
+                <div className="flex justify-between row-with-action align-center">
+                  <span className="text-sm font-bold">{data.user?.aiAssistantEntries ? 'Allowed' : 'Not allowed'}</span>
+                  <button
+                    className={`btn ${data.user?.aiAssistantEntries ? 'btn-primary' : 'btn-secondary'}`}
+                    onClick={() => updateUser({ ...data.user!, aiAssistantEntries: !data.user?.aiAssistantEntries })}
+                  >{data.user?.aiAssistantEntries ? 'Turn Off' : 'Turn On'}</button>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Gift card scan check — opt-in, asked the first time a voucher is scanned with a key saved. */}

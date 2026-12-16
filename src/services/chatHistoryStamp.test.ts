@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, beforeEach, vi, afterEach } from 'vitest';
 import { upsertSession, getSessions, clearChatHistory } from './ChatHistoryService';
+import type { EntryProposal } from './askVaultProposals';
 
 /* WHEN A CONVERSATION LAST HAPPENED, which is the only thing the history list's "3 weeks ago" is
    claiming. The failure it guards is silent and self-inflicted: opening a chat replays its stored
@@ -92,5 +93,27 @@ describe('when a chat session says it was last updated', () => {
     upsertSession('s1', [{ role: 'user', text: 'what are my dues this month?' }]);
 
     expect(getSessions()[0].updatedAt).toBe(t('2026-09-26T11:30:00Z'));
+  });
+
+  it('stores an entry card that was logged, without restamping the chat', () => {
+    // A card's Logged/Cancelled state changes no text, so the "unchanged transcript" early return
+    // used to drop it: reopening the chat offered to log the entry a second time.
+    const card = (status: EntryProposal['status']): EntryProposal => ({
+      kind: 'debt', id: 'p1', status, amount: 155, date: '2026-12-16', description: '', problems: [],
+      person: 'Kundan', debtId: 'd1', entry: 'repayment_received', accountName: 'Offset Ledger', accountId: 'a2',
+    });
+    vi.setSystemTime(t('2026-12-16T10:00:00Z'));
+    const said = [
+      { role: 'user' as const, text: 'log the Kundan repayment' },
+      { role: 'model' as const, text: "Here's what I've prepared.", proposals: [card('pending')] },
+    ];
+    upsertSession('s1', said);
+
+    vi.setSystemTime(t('2026-12-16T10:05:00Z'));
+    upsertSession('s1', [said[0], { ...said[1], proposals: [card('logged')] }]);
+
+    const saved = getSessions()[0];
+    expect(saved.messages[1].proposals?.[0].status).toBe('logged');
+    expect(saved.updatedAt).toBe(t('2026-12-16T10:00:00Z'));
   });
 });

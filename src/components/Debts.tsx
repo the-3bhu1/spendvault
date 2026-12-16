@@ -33,6 +33,7 @@ import { getAccountTypeIcon, getAccountGroupLabel, sortByAccountType } from './t
 import { generateId, formatCurrency, calculateBalance, getCurrentMonthStr, errorMessage,
   debtEntryEffect, debtEntriesChronological, debtNetBalance, debtRunningBalances } from '../utils';
 import { buildDebtShareImages } from '../services/debtImage';
+import { defaultEntryWord, addDebtWithEntry, addEntryToDebt, type DebtEntryDeps } from '../services/debtEntries';
 import { blobToBase64 } from '../services/shareCanvas';
 import type { Debt, DebtTransaction, Account, Transaction } from '../types';
 
@@ -56,9 +57,6 @@ import { NumericInput } from './NumericInput';
 import { SubviewWrapper } from './SubviewWrapper';
 import { DescriptionField } from './DescriptionSuggestions';
 
-/** The description a debt entry falls back to when its Description field is left blank. */
-const defaultEntryWord = (type: DebtTransaction['type']) =>
-  type === 'lent' ? 'Lent' : type === 'borrowed' ? 'Borrowed' : 'Repayment';
 
 /* What the debt forms' Description suggests from: every person's entries first, newest first (they
    are what this field last held), then the Transactions log. The words a blank description becomes
@@ -162,74 +160,12 @@ export default function Debts() {
     }, 0);
   };
 
-  /* The ledger row's description. Only a debt entry left on its default word ("Lent", "Borrowed",
-     "Repayment") is prefixed with the person — "Dad: Repayment" — since the bare word says nothing
-     in the Transactions list about who it was with. Text the user wrote is theirs and lands on the
-     row exactly as typed: prefixing it too made the row and its debt entry read differently. */
-  const ledgerDescriptionFor = (personName: string, entry: DebtTransaction) =>
-    entry.description === defaultEntryWord(entry.type) ? `${personName}: ${entry.description}` : entry.description;
+  // The writes themselves live in services/debtEntries.ts, shared with Ask Vault's confirmed
+  // proposals so both write an entry the same way.
+  const entryDeps: DebtEntryDeps = { debts, transactions: data.transactions, addDebt, updateDebt, addTransaction, updateTransaction };
 
   const handleAddDebt = (name: string, amount: number, type: 'lent' | 'borrowed', desc: string, date: string, accountId: string, logInLedger: boolean, linkedTxId?: string) => {
-    const trimmedName = name.trim();
-    const trimmedDesc = (desc || '').trim();
-    const txId = generateId();
-    /* Minted before the entry so the pair is linked BOTH ways from birth. The ledger row has
-       always carried the entry id, but the entry's own back-link was left undefined whenever the
-       row was created here rather than adopted from an existing one — updateTransaction looks up
-       the forward link first and only falls back to this one, so it worked, on one strap. */
-    const ledgerTxId = (logInLedger && accountId) ? generateId() : undefined;
-    const newTx: DebtTransaction = {
-      id: txId,
-      amount,
-      date: date || format(new Date(), 'yyyy-MM-dd'),
-      description: trimmedDesc || defaultEntryWord(type),
-      type,
-      linkedTxId: ledgerTxId ?? linkedTxId
-    };
-
-    /* THE LEDGER ENTRY IS WRITTEN FIRST, and the money row second. The order is load-bearing, not
-       stylistic: addTransaction runs syncDebtsForTransaction, which reads a row's DESCRIPTION and
-       creates a ledger entry for anything shaped like "<Person>: Repayment". Written the other way
-       round, that sync could not see the entry this function had just minted — it is only in a local
-       — so it minted a SECOND one and appended its id to the row, and the debt write below (built
-       from a closure captured before all this) then replaced the debt wholesale and dropped it,
-       leaving the row pointing at an id that resolves to nothing. With the debt committed first the
-       sync can see the entry, and the guard in Scenario A stands down. */
-    const existingDebt = debts.find(d => d.personName.toLowerCase() === trimmedName.toLowerCase());
-
-    if (existingDebt) {
-      updateDebt({
-        ...existingDebt,
-        transactions: [...existingDebt.transactions, newTx],
-        status: 'active',
-        updatedAt: Date.now()
-      });
-    } else {
-      const newDebt: Debt = {
-        id: generateId(),
-        personName: trimmedName,
-        transactions: [newTx],
-        status: 'active',
-        createdAt: Date.now(),
-        updatedAt: Date.now()
-      };
-      addDebt(newDebt);
-    }
-
-    if (logInLedger && accountId) {
-      const ledgerTx: Transaction = {
-        id: ledgerTxId as string,
-        accountId,
-        amount,
-        type: type === 'lent' ? 'debit' : 'credit',
-        category: 'Lending & Borrowing',
-        description: ledgerDescriptionFor(trimmedName, newTx),
-        date: newTx.date,
-        isRecurring: false,
-        linkedTransactionIds: [txId]
-      };
-      addTransaction(ledgerTx);
-    }
+    addDebtWithEntry(entryDeps, name, amount, type, desc, date, accountId, logInLedger, linkedTxId);
     setShowAddModal(false);
   };
 
@@ -237,59 +173,7 @@ export default function Debts() {
     if (!activeDebtId) return;
     const debt = debts.find(d => d.id === activeDebtId);
     if (!debt) return;
-
-    const txId = generateId();
-    // Same both-ways linking as handleAddDebt — see the note there.
-    const ledgerTxId = (logInLedger && accountId) ? generateId() : undefined;
-    const newTx: DebtTransaction = {
-      id: txId,
-      amount,
-      date: date || format(new Date(), 'yyyy-MM-dd'),
-      description: (desc || '').trim() || defaultEntryWord(type),
-      type,
-      linkedTxId: ledgerTxId ?? linkedTxId
-    };
-
-    // Committed BEFORE the money row for the reason spelled out in handleAddDebt: the sync inside
-    // addTransaction has to be able to SEE this entry, or it writes a second one whose id this
-    // very update then strands.
-    const updatedTransactions = [...debt.transactions, newTx];
-    const balanced = debtNetBalance(updatedTransactions) === 0;
-    const finalTransactions = balanced
-      ? updatedTransactions.map(t => ({ ...t, markedDone: true }))
-      : updatedTransactions;
-    const updatedDebt = {
-      ...debt,
-      transactions: finalTransactions,
-      status: balanced ? 'settled' : 'active',
-      updatedAt: Date.now()
-    } as Debt;
-
-    updateDebt(updatedDebt);
-
-    if (logInLedger && accountId) {
-      const ledgerTx: Transaction = {
-        id: ledgerTxId as string,
-        accountId,
-        amount,
-        type: (type === 'lent' || type === 'repayment_sent') ? 'debit' : 'credit',
-        category: 'Lending & Borrowing',
-        description: ledgerDescriptionFor(debt.personName, newTx),
-        date: newTx.date,
-        isRecurring: false,
-        linkedTransactionIds: [txId]
-      };
-      addTransaction(ledgerTx);
-    } else if (linkedTxId) {
-      // Link to an existing ledger transaction bidirectionally
-      const existingTx = data.transactions.find(t => t.id === linkedTxId);
-      if (existingTx) {
-        updateTransaction({
-          ...existingTx,
-          linkedTransactionIds: [...(existingTx.linkedTransactionIds || []), txId]
-        });
-      }
-    }
+    addEntryToDebt(entryDeps, debt, amount, type, desc, date, accountId, logInLedger, linkedTxId);
   };
 
   return (
@@ -318,7 +202,7 @@ export default function Debts() {
               <h2 className="text-mono" style={{ fontSize: '1.5rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '1px', margin: 0 }}>money owed</h2>
             </div>
             <button
-              className="btn btn-primary flex align-center gap-2"
+              className="btn btn-primary btn-page flex align-center gap-2"
               onClick={() => setShowAddModal(true)}
             >
               <Plus size={18} strokeWidth={3} /> <span>New Log</span>

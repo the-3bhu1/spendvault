@@ -1,5 +1,10 @@
-import { getGeminiKey, getCommodityVendor, getGeminiModel } from './GeminiConfig';
+import { getGeminiKey, getCommodityVendor } from './GeminiConfig';
 import type { RosterEntry, SmsReading } from './smsAiFill';
+import { SUPPORT_EMAIL } from '../utils';
+import { generateContent, type GeminiResponse } from './geminiRequest';
+import { isSearchCapReached, recordGeminiRequest } from './GeminiUsage';
+
+export { getGeminiUsageToday } from './GeminiUsage';
 
 // Fetches the vendor's current per-gram BUY price (incl. GST) for gold & silver using
 // Gemini + Google Search grounding. This is an APPROXIMATE source: grounding reads
@@ -19,39 +24,6 @@ function sane(v: unknown, metal: 'gold' | 'silver'): number | null {
   return n >= BAND[metal].min && n <= BAND[metal].max ? n : null;
 }
 
-// ---- Daily safety cap ----
-// Hard ceiling on grounded calls/day so we never burn the user's free quota (Gemini 2.5 Flash
-// grounding is ~1500/day free; this sits far below). Only SUCCESSFUL calls count — transport
-// failures, exhausted 503 retries, and the cap-reached path cost nothing, so a transient mobile
-// failure can neither drain the budget nor get permanently cached as a "not found".
-// The 1h price cache (COMMODITY_TTL) is the normal throttle; this is the backstop. Tunable.
-const GEMINI_DAILY_CAP = 50;
-const GEMINI_USAGE_KEY = 'gemini_usage'; // { day: 'YYYY-MM-DD', count: number }
-
-function todayKey(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
-function readUsage(): { day: string; count: number } {
-  const day = todayKey();
-  try {
-    const p = JSON.parse(localStorage.getItem(GEMINI_USAGE_KEY) || 'null');
-    if (p && p.day === day) return p;
-  } catch { /* ignore */ }
-  return { day, count: 0 }; // new day resets the counter
-}
-
-function bumpUsage(): void {
-  const u = readUsage();
-  localStorage.setItem(GEMINI_USAGE_KEY, JSON.stringify({ day: u.day, count: u.count + 1 }));
-}
-
-// How many grounded fetches have been spent today, and the cap we enforce.
-export function getGeminiUsageToday(): { count: number; cap: number } {
-  return { count: readUsage().count, cap: GEMINI_DAILY_CAP };
-}
-
 // Resolves the official primary website domain for a company / mutual-fund house, for logo
 // lookup. Uses Google Search grounding. Returns a bare hostname (e.g. "olaelectric.com"), or null
 // ONLY when the model genuinely finds nothing (a result worth caching). THROWS on any transient
@@ -68,12 +40,11 @@ function sanitizeDomain(v: unknown): string | null {
 export async function resolveBrandDomain(query: string): Promise<string | null> {
   const key = await getGeminiKey();
   if (!key) throw new Error('gemini: no key'); // transient (caller already guards on hasGeminiKey) — never cache a no-key state
-  if (readUsage().count >= GEMINI_DAILY_CAP) {
+  if (isSearchCapReached()) {
     console.warn('Gemini: daily safety cap reached; skipping logo domain lookup until tomorrow.');
     throw new Error('gemini: daily cap reached'); // cap resets next day → retry then, don't cache as "not found"
   }
 
-  const model = getGeminiModel();
   const prompt =
 `Using Google Search, find the official primary website domain of this Indian company, bank, consumer brand or mutual fund house: "${query}".
 Respond with ONLY this strict minified JSON and NOTHING else — no prose, no markdown:
@@ -82,30 +53,18 @@ Rules: bare registrable hostname only (e.g. "olaelectric.com", "tcs.com") — no
 
   const body = { contents: [{ parts: [{ text: prompt }] }], tools: [{ google_search: {} }] };
   let j: any = null;
-  for (let attempt = 0; attempt < 3; attempt++) {
-    let res: Response;
-    try {
-      res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-        { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body) }
-      );
-    } catch {
-      throw new Error('gemini: domain fetch failed'); // transport failure (incl. native HTTP) — don't cache, retry next session
-    }
-    j = await res.json().catch(() => null);
-    if (j?.error && (j.error.code === 503 || j.error.status === 'UNAVAILABLE')) {
-      await new Promise(r => setTimeout(r, 1500 * (attempt + 1)));
-      continue;
-    }
-    break;
+  try {
+    j = (await generateContent(key, body)).json;
+  } catch {
+    throw new Error('gemini: domain fetch failed'); // transport failure (incl. native HTTP) — don't cache, retry next session
   }
 
-  // No usable response (transport hiccup, exhausted 503 retries, or an API error like 400/403):
+  // No usable response (transport hiccup, every model busy, or an API error like 400/403):
   // transient — throw so the caller leaves it uncached and the next cold start retries.
   if (!j || j.error) throw new Error('gemini: no usable domain response');
 
   // A real response came back → count it against the daily budget (failed attempts above cost nothing).
-  bumpUsage();
+  recordGeminiRequest({ search: true });
 
   const txt: string = (j?.candidates?.[0]?.content?.parts || [])
     .map((p: any) => p?.text || '').join('');
@@ -130,13 +89,12 @@ export async function fetchVendorCommodityPrices(): Promise<VendorPrices> {
 
   // Safety net: never exceed the daily cap, even in a failure/retry loop. Caller falls
   // back to the last cached value or the manual override.
-  if (readUsage().count >= GEMINI_DAILY_CAP) {
+  if (isSearchCapReached()) {
     console.warn('Gemini: daily safety cap reached; using cached/manual price until tomorrow.');
     return { gold: null, silver: null, vendorFound: false };
   }
 
   const vendor = getCommodityVendor();
-  const model = getGeminiModel();
 
   let vendorHint = '';
   const vUpper = vendor.toUpperCase();
@@ -158,28 +116,16 @@ Set "vendor_found" to true if you identified live or published digital gold & si
 
   const body = { contents: [{ parts: [{ text: prompt }] }], tools: [{ google_search: {} }] };
   let j: any = null;
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-        { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body) }
-      );
-      j = await res.json();
-    } catch {
-      return { gold: null, silver: null, vendorFound: false };
-    }
-    // Retry transient overload (503/UNAVAILABLE) with backoff.
-    if (j?.error && (j.error.code === 503 || j.error.status === 'UNAVAILABLE')) {
-      await new Promise(r => setTimeout(r, 1500 * (attempt + 1)));
-      continue;
-    }
-    break;
+  try {
+    j = (await generateContent(key, body)).json;
+  } catch {
+    return { gold: null, silver: null, vendorFound: false };
   }
 
-  // No usable response (transport hiccup, exhausted 503 retries, or an API error): fall back to the
+  // No usable response (transport hiccup, every model busy, or an API error): fall back to the
   // cached/manual price without counting it — only a real response costs a daily-cap slot.
   if (!j || j.error) return { gold: null, silver: null, vendorFound: false };
-  bumpUsage();
+  recordGeminiRequest({ search: true });
 
   const txt: string = (j?.candidates?.[0]?.content?.parts || [])
     .map((p: any) => p?.text || '').join('');
@@ -199,7 +145,7 @@ Set "vendor_found" to true if you identified live or published digital gold & si
 // (SmsParser.kt). Asks Gemini whether the message is a genuine completed money movement,
 // to drop misleading non-transactions (EMI offers, promos, reward-point "credits", etc.).
 // Unlike the commodity fetch this is a cheap, NON-grounded classification, so it does not
-// consume the commodity daily cap. THROWS on any failure so the caller can fail open
+// count toward the Search safety cap (it is still counted in today's total). THROWS on any failure so the caller can fail open
 // (treat the SMS as a transaction rather than silently lose a real one). OTPs/sensitive
 // SMS are excluded on-device and never reach this function.
 const SMS_CLASSIFY_TIMEOUT_MS = 6000;
@@ -210,7 +156,6 @@ export async function readSmsWithGemini(rawSms: string, accounts: RosterEntry[])
   const key = await getGeminiKey();
   if (!key) throw new Error('gemini: no key');
 
-  const model = getGeminiModel();
   const accountList = accounts.length
     ? accounts.map(a => `${a.ref}: ${a.name} (${a.type.replace('_', ' ')}${a.linkedBank ? `, linked to ${a.linkedBank}` : ''})`).join('\n')
     : '(none)';
@@ -247,11 +192,8 @@ ${rawSms}
   const timer = setTimeout(() => controller.abort(), SMS_CLASSIFY_TIMEOUT_MS);
   let j: any = null;
   try {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-      { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body), signal: controller.signal }
-    );
-    j = await res.json();
+    // No retry on the user's model, and 4 s per model: the 6 s budget leaves room for one fallback.
+    j = (await generateContent(key, body, { signal: controller.signal, primaryTries: 1, modelTimeoutMs: 4000 })).json;
   } catch {
     throw new Error('gemini: sms classify request failed');
   } finally {
@@ -259,6 +201,7 @@ ${rawSms}
   }
 
   if (!j || j.error) throw new Error('gemini: no usable sms classify response');
+  recordGeminiRequest();
 
   const txt: string = (j?.candidates?.[0]?.content?.parts || [])
     .map((p: any) => p?.text || '').join('');
@@ -278,19 +221,66 @@ ${rawSms}
   };
 }
 
-/** Just the yes/no half of readSmsWithGemini (the key test in Settings uses it). */
-export async function classifySmsIsTransaction(rawSms: string): Promise<boolean> {
-  return (await readSmsWithGemini(rawSms, [])).isTransaction;
-}
+// Settings' Test button: one small, un-grounded request (the configured model, or a fallback if it's busy), with a
+// generous timeout (a cold model can take 10+ s on its first call). Never throws.
+// The reason shown to the user is plain language and says whose problem it is: a retired or
+// unknown model is OUR bug (the key is fine), not theirs, so it asks them to report it to us.
+// Google's raw error goes to the console.
+const KEY_TEST_TIMEOUT_MS = 20000;
 
-// Lightweight key check for Settings — runs a real classification and reports whether
-// the key works. Never throws.
-export async function testGeminiKey(): Promise<boolean> {
+// keyRejected: Google refused the key itself (invalid, revoked, no access). Every other failure
+// (offline, busy, quota, retired model) says nothing about the key, so Save still keeps it.
+export type GeminiKeyTest = { ok: true } | { ok: false; reason: string; keyRejected: boolean };
+
+/** Tests `candidate` when given (a key about to be saved), otherwise the saved key. */
+export async function testGeminiKey(candidate?: string): Promise<GeminiKeyTest> {
+  const key = candidate?.trim() || await getGeminiKey();
+  if (!key) return { ok: false, reason: 'No key saved.', keyRejected: false };
+  let res: GeminiResponse;
   try {
-    await classifySmsIsTransaction('Rs 100 debited from your account at TEST STORE.');
-    return true;
+    // A busy model moves to a fallback here too: if any model answers, the key works.
+    res = await generateContent(
+      key,
+      { contents: [{ parts: [{ text: 'Reply with just: ok' }] }], generationConfig: { temperature: 0 } },
+      // A cold model can take 10+ s; past 10 s a fallback answering proves the key just as well.
+      { signal: AbortSignal.timeout(KEY_TEST_TIMEOUT_MS), modelTimeoutMs: 10000 },
+    );
   } catch (e) {
     console.error('Gemini key test failed:', e);
-    return false;
+    const kind = (e as Error)?.name === 'TimeoutError' ? 'timeout' : 'network';
+    return { ok: false, reason: KEY_TEST_REASONS[kind], keyRejected: false };
   }
+  const j = res.json;
+  if (res.status < 400 && j?.candidates?.length) {
+    recordGeminiRequest();
+    return { ok: true };
+  }
+
+  console.error(`Gemini key test failed (${res.model}):`, res.status, j?.error);
+  const kind = classifyGeminiFailure(res.status, j?.error);
+  return { ok: false, reason: KEY_TEST_REASONS[kind], keyRejected: kind === 'key' };
 }
+
+/** Why a Gemini request failed, in terms a user's message can be picked from. Never shown raw. */
+export type GeminiFailure = 'timeout' | 'network' | 'key' | 'model' | 'quota' | 'busy' | 'other';
+
+/** Classifies a Gemini HTTP error response (`error` is the body's `error` object, if any). */
+export function classifyGeminiFailure(status: number, error?: any): GeminiFailure {
+  const invalidKey = error?.details?.some?.((d: any) => d?.reason === 'API_KEY_INVALID');
+  if (invalidKey || status === 401 || status === 403) return 'key';
+  if (status === 404) return 'model';
+  if (status === 429) return 'quota';
+  if (status >= 500) return 'busy';
+  return 'other';
+}
+
+// Plain wording that says whose problem it is: a model Google retired is ours, not the user's key.
+const KEY_TEST_REASONS: Record<GeminiFailure, string> = {
+  timeout: 'Gemini took too long to answer. Check your connection and try again.',
+  network: "Couldn't reach Gemini. Check your connection and try again.",
+  key: "Google didn't accept this key. Copy it again from aistudio.google.com and save it.",
+  model: `Your key is fine. This is a SpendVault problem: the AI model it uses is no longer offered by Google. Please report it to the developer at ${SUPPORT_EMAIL}.`,
+  quota: 'Your key works, but its free Gemini quota is used up for now. Try again later.',
+  busy: 'Gemini is busy right now. Try again in a minute.',
+  other: `Key test failed. Try again later, and if it keeps failing, please report it to the developer at ${SUPPORT_EMAIL}.`,
+};

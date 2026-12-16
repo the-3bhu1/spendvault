@@ -14,7 +14,9 @@ const VENDOR_LS = 'commodity_vendor';
 const MODEL_LS = 'gemini_model';
 
 const DEFAULT_VENDOR = 'MMTC-PAMP';
-const DEFAULT_MODEL = 'gemini-2.5-flash';
+// An alias Google keeps pointing at its newest Flash-Lite: pinned models get retired for new keys
+// (gemini-2.5-flash started returning 404 "no longer available to new users" in late 2026).
+const DEFAULT_MODEL = 'gemini-flash-lite-latest';
 
 export const POPULAR_COMMODITY_VENDORS = ['MMTC-PAMP', 'SAFEGOLD', 'AUGMONT'];
 

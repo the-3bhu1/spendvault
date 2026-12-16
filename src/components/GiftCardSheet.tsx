@@ -4,7 +4,7 @@ import { ExternalLink, X } from 'lucide-react';
 import type { Account } from '../types';
 import { copyToClipboard, showToast } from './ViewCardOverlay';
 import { DetailRow, inFours } from './DetailRow';
-import { giftCardBalanceHref, giftCardDaysLeft } from '../services/GiftCardService';
+import { giftCardBalanceHref, giftCardDaysLeft, giftCardNumberLabel } from '../services/GiftCardService';
 
 /** "Check balance": an ordinary link, so the phone opens it in the browser. The number goes to the
  *  clipboard on the way out, to paste into the brand's form. */
@@ -20,7 +20,7 @@ export function CheckBalanceLink({ account, style }: { account: Account; style?:
         const number = account.cardDetails?.cardNumber;
         if (number) {
           void copyToClipboard(number);
-          showToast('Card number copied');
+          showToast(`${giftCardNumberLabel(number)} copied`);
         }
       }}
     >
@@ -49,7 +49,14 @@ export function GiftCardSheet({ account, balance, onClose }: { account: Account;
             <span className="text-mono text-muted" style={{ fontSize: '10px', letterSpacing: '1px' }}>BALANCE</span>
             <span className="text-serif" style={{ fontSize: '1.4rem', color: 'var(--accent)' }}>{balance}</span>
           </div>
-          {cd.cardNumber && <DetailRow label="CARD NUMBER" toastLabel="Card number" value={cd.cardNumber} shown={inFours(cd.cardNumber)} />}
+          {cd.cardNumber && (
+            <DetailRow
+              label={giftCardNumberLabel(cd.cardNumber).toUpperCase()}
+              toastLabel={giftCardNumberLabel(cd.cardNumber)}
+              value={cd.cardNumber}
+              shown={inFours(cd.cardNumber)}
+            />
+          )}
           {cd.pin && <DetailRow label="PIN" value={cd.pin} secret />}
           {account.giftCardExpiry && (
             <div className="flex justify-between row-with-action align-center">

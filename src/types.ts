@@ -440,6 +440,10 @@ export interface User {
   /** Opt-in: enable the "Ask Vault" in-app assistant. When on, a summary of the user's finances
    *  and relevant transactions are sent to Gemini to answer questions. Requires the Gemini key. */
   aiAssistant?: boolean;
+  /** Opt-in, off by default: let Ask Vault PREPARE entries (transactions, transfers, bill logs,
+   *  Lending & Borrowing entries) as cards the user confirms one by one. Nothing is saved without
+   *  that tap. Only matters while aiAssistant is on; Remove Key turns it off with the others. */
+  aiAssistantEntries?: boolean;
   enablePassiveTransactions?: boolean;
   hasSeenTour?: boolean;
   hasSeenFeatureTours?: Record<string, boolean>;

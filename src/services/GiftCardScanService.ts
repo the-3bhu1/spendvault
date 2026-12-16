@@ -6,7 +6,9 @@
 //      field by field; a field it leaves blank keeps pass 1's value rather than being emptied.
 // The photo itself is never stored.
 
-import { getGeminiKey, getGeminiModel, hasGeminiKey } from './GeminiConfig';
+import { getGeminiKey, hasGeminiKey } from './GeminiConfig';
+import { generateContent } from './geminiRequest';
+import { recordGeminiRequest } from './GeminiUsage';
 import { recognizeVoucherText, canRecognizeTextOnDevice, scanDebugLog } from './CardScanService';
 import { parseVoucherText, cleanGeminiVoucher, type VoucherFields } from './giftCardParse';
 
@@ -77,22 +79,9 @@ export async function reviewGiftCardWithGemini(
   signal?.addEventListener('abort', () => controller.abort());
   let j: any = null;
   try {
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        const res = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${getGeminiModel()}:generateContent`,
-          { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body), signal: controller.signal },
-        );
-        j = await res.json().catch(() => null);
-      } catch {
-        throw new Error('gemini: gift card request failed');
-      }
-      if (j?.error && (j.error.code === 503 || j.error.status === 'UNAVAILABLE')) {
-        await new Promise(r => setTimeout(r, 1500 * (attempt + 1)));
-        continue;
-      }
-      break;
-    }
+    j = (await generateContent(key, body, { signal: controller.signal, modelTimeoutMs: 12_000 })).json;
+  } catch {
+    throw new Error('gemini: gift card request failed');
   } finally {
     clearTimeout(timer);
   }
@@ -100,6 +89,7 @@ export async function reviewGiftCardWithGemini(
     scanDebugLog('gemini error', j?.error ?? 'no response');
     throw new Error('gemini: no usable gift card response');
   }
+  recordGeminiRequest();
   const txt: string = (j?.candidates?.[0]?.content?.parts || []).map((p: any) => p?.text || '').join('').trim();
   scanDebugLog('gemini raw', txt);
   const match = txt.match(/\{[\s\S]*\}/);

@@ -48,3 +48,12 @@ describe('gift card accounts', () => {
     expect(new Set(codes).size).toBe(codes.length);
   });
 });
+
+describe('giftCardNumberLabel', () => {
+  it('calls an all-digit number a card number and anything with letters a code', async () => {
+    const { giftCardNumberLabel } = await import('./GiftCardService');
+    expect(giftCardNumberLabel('6001220012345678')).toBe('Card number');
+    expect(giftCardNumberLabel('AQ7XK2LMNP9TR')).toBe('Code');
+    expect(giftCardNumberLabel('1234ABCD')).toBe('Code');
+  });
+});

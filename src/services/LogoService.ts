@@ -3,9 +3,10 @@
 // registry. Reading a logo URL is always pure and synchronous — a name/ticker maps to a brand
 // domain, and the domain maps to a logo URL — so a render never awaits the network.
 //
-// Coverage the registry misses is filled in the BACKGROUND by a one-shot Gemini lookup
-// (ensureAssetLogo / ensureLiquidLogo), whose answer is cached in localStorage forever and
-// announced via LOGOS_UPDATED_EVENT. Every tier is optional: with no API keys at all, resolution
+// Coverage the registry misses is filled in the BACKGROUND by a one-shot lookup (ensureAssetLogo /
+// ensureLiquidLogo): for a liquid account, logo.dev's name search first when its secret key is saved
+// (logoDevSearch.ts), then Gemini. The answer is cached in localStorage forever and announced via
+// LOGOS_UPDATED_EVENT. Every tier is optional: with no API keys at all, resolution
 // degrades cleanly to registry → Google favicon → initials.
 //
 // Image source is layered:
@@ -15,6 +16,7 @@
 // on error (see LogoAvatar), so a wrong/missing domain degrades gracefully.
 
 import { resolveBrandDomain } from './GeminiService';
+import { searchLogoDevDomain, COMPANY_FORM_WORDS } from './logoDevSearch';
 import { hasGeminiKey } from './GeminiConfig';
 import { resolveCardIssuer } from '../utils';
 import { NSE_STOCK_DOMAINS } from './nseStockDomains';
@@ -324,6 +326,8 @@ const LIQUID_NOISE_TOKENS = new Set([
   'account', 'acct', 'savings', 'saving', 'current', 'credit', 'debit', 'prepaid',
   'rewards', 'reward', 'points', 'cash', 'money', 'app', 'upi', 'my', 'the',
   'chips', 'chip',
+  // Gift cards: "Croma Gift Card", "Croma GC", "Croma e-Gift Voucher" all reduce to "croma".
+  'gift', 'gifts', 'giftcard', 'giftcards', 'egift', 'gc', 'voucher', 'vouchers',
 ]);
 
 // Tokens that survive the strip but are ordinary nouns, not brands. Guessing "<word>.com" for one
@@ -346,6 +350,7 @@ const LIQUID_AMBIGUOUS_TOKENS = new Set([
 function liquidBrandGuess(name: string): string | null {
   const words = name
     .toLowerCase()
+    .replace(/\be-gift/g, 'egift') // keep "e-gift" one token, or its lone "e" counts as a word
     .replace(/[^a-z0-9.\s-]/g, ' ')
     .split(/[\s-]+/)
     .filter(Boolean)
@@ -358,6 +363,17 @@ function liquidBrandGuess(name: string): string | null {
   if (LIQUID_AMBIGUOUS_TOKENS.has(brand)) return null;
   // Already domain-shaped ("super.money") → take it as-is; otherwise assume the .com.
   return brand.includes('.') ? brand : `${brand}.com`;
+}
+
+/** The brand part of an account name, for a name search: "Apollo Pharmacy Gift Card" → "Apollo
+ *  Pharmacy". Same filler words as the guess above, original spelling kept. */
+export function brandQueryOf(name: string): string {
+  return name
+    .replace(/\be-gift/gi, 'egift')
+    .split(/[\s-]+/)
+    .filter(w => w && !LIQUID_NOISE_TOKENS.has(w.toLowerCase().replace(/[^a-z0-9.]/g, '')))
+    .join(' ')
+    .trim();
 }
 
 // Liquid accounts key their AI-resolved domain off the account NAME. Prefix keeps them in their own
@@ -428,6 +444,22 @@ const domainCache: Record<string, string> = (() => {
   } catch { return {}; }
 })();
 const inFlight = new Set<string>();
+
+function saveDomainCache() {
+  try { localStorage.setItem(DOMAIN_CACHE_KEY, JSON.stringify(domainCache)); } catch { /* ignore */ }
+}
+
+// A name logo.dev's search had no exact match for: '' under 'ld:<name>' (a liquid account) or
+// 'ld:s:<TICKER>' (a stock), so it isn't searched on every visit. Cleared when the logo.dev secret key changes (a new key, a new try).
+const logoDevSearchKey = (name: string) => `ld:${name.toLowerCase()}`;
+
+export function forgetLogoDevSearchMisses(): void {
+  let changed = false;
+  for (const k of Object.keys(domainCache)) {
+    if (k.startsWith('ld:')) { delete domainCache[k]; changed = true; }
+  }
+  if (changed) saveDomainCache();
+}
 
 export const LOGOS_UPDATED_EVENT = 'logosUpdated';
 export function notifyLogosUpdated() {
@@ -904,12 +936,27 @@ export async function ensureLiquidLogo(account: AccountLike): Promise<void> {
 
   inFlight.add(key);
   try {
+    // logo.dev's name search first (only with its secret key; ~free, and no Search quota to share
+    // with gold and silver prices). A name it couldn't place is remembered, so it isn't asked again.
+    const query = brandQueryOf(account.name);
+    const searchKey = logoDevSearchKey(account.name);
+    if (query && !(searchKey in domainCache)) {
+      const found = await searchLogoDevDomain(query);
+      if (found) {
+        domainCache[key] = found;
+        saveDomainCache();
+        notifyLogosUpdated();
+        return;
+      }
+      if (found === null) { domainCache[searchKey] = ''; saveDomainCache(); }
+    }
+
     if (!(await hasGeminiKey())) return; // no key → skip without caching, so a future key retries
     const domain = await resolveBrandDomain(
       `${account.name} (Indian bank, fintech, e-wallet, card issuer or consumer brand)`
     );
     domainCache[key] = domain || '';
-    try { localStorage.setItem(DOMAIN_CACHE_KEY, JSON.stringify(domainCache)); } catch { /* ignore */ }
+    saveDomainCache();
     if (domain) notifyLogosUpdated();
   } catch {
     /* transient failure — leave uncached so it retries next session */
@@ -919,7 +966,8 @@ export async function ensureLiquidLogo(account: AccountLike): Promise<void> {
 }
 
 /** Best-known logo URL for an investment account right now, or null for the initials fallback.
- *  Order: static registry → AI-resolved domain → (stocks) logo.dev ticker guess. */
+ *  Order: static registry → looked-up domain (logo.dev name search for stocks, else Gemini) →
+ *  (stocks) logo.dev ticker guess. */
 export function getAssetLogoUrl(account: AccountLike): string | null {
   if (account.customLogoUrl?.trim()) return logoFromDomain(account.customLogoUrl.trim());
 
@@ -948,13 +996,29 @@ export async function ensureAssetLogo(account: AccountLike): Promise<void> {
 
   inFlight.add(key);
   try {
+    // A stock: logo.dev's name search by company name first, as for liquid accounts. Not for a
+    // mutual fund: its logo is its fund house's, which a scheme name ("… Large and Midcap Fund
+    // Direct Growth") never matches by name; the fund-house list above is what finds it.
+    const searchKey = `ld:${key}`;
+    const company = account.name.trim();
+    if (account.type === 'stocks' && company && !(searchKey in domainCache)) {
+      const found = await searchLogoDevDomain(company, COMPANY_FORM_WORDS);
+      if (found) {
+        domainCache[key] = found;
+        saveDomainCache();
+        notifyLogosUpdated();
+        return;
+      }
+      if (found === null) { domainCache[searchKey] = ''; saveDomainCache(); }
+    }
+
     if (!(await hasGeminiKey())) return; // no key → skip without caching, so a future key retries
     const query = account.type === 'mutual_funds'
       ? `${account.name} (Indian mutual fund house / AMC)`
       : `${account.name}${account.marketSymbol ? ` (NSE/BSE ticker ${baseTicker(account.marketSymbol)})` : ''} (Indian listed company)`;
     const domain = await resolveBrandDomain(query);
     domainCache[key] = domain || '';
-    try { localStorage.setItem(DOMAIN_CACHE_KEY, JSON.stringify(domainCache)); } catch { /* ignore */ }
+    saveDomainCache();
     if (domain) notifyLogosUpdated();
   } catch {
     /* transient failure — leave uncached so it retries next session */
