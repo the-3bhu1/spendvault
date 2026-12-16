@@ -57,6 +57,12 @@ function sameTranscript(a: ChatMessage[], b: ChatMessage[]): boolean {
   return a.length === b.length && a.every((m, i) => m.role === b[i].role && m.text === b[i].text);
 }
 
+/** Whether the entry cards (Ask Vault proposals) on two transcripts are in the same state. */
+function sameCards(a: ChatMessage[], b: ChatMessage[]): boolean {
+  const key = (m: ChatMessage) => (m.proposals || []).map(p => `${p.id}:${p.status}:${p.problems.join('|')}`).join(',');
+  return a.length === b.length && a.every((m, i) => key(m) === key(b[i]));
+}
+
 // Insert or update a session by id, returning the refreshed (sorted, capped) list.
 //
 // AN UNCHANGED TRANSCRIPT DOES NOT RESTAMP THE SESSION. Opening an old conversation replays its
@@ -72,7 +78,12 @@ export function upsertSession(id: string, messages: ChatMessage[]): ChatSession[
   const now = Date.now();
   const sessions = getSessions();
   const existing = sessions.find(s => s.id === id);
-  if (existing && sameTranscript(existing.messages, messages)) return sessions;
+  if (existing && sameTranscript(existing.messages, messages)) {
+    if (sameCards(existing.messages, messages)) return sessions;
+    // Only an entry card changed (logged, cancelled, re-checked). Store it, or reopening the chat
+    // would offer to log it again, but don't restamp: that's not a new turn either.
+    return write(sessions.map(s => (s.id === id ? { ...s, messages } : s)));
+  }
   const session: ChatSession = {
     id,
     title: deriveTitle(messages),

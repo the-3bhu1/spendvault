@@ -27,6 +27,14 @@ describe('LogoService resolution & overrides', () => {
     expect(cheqChips).toContain('data:image/svg+xml;base64,');
   });
 
+  it('reads past gift card words to the brand', () => {
+    for (const name of ['Croma', 'Croma Gift Card', 'Croma GC', 'Croma Voucher', 'Croma e-Gift Voucher', 'Croma Giftcard']) {
+      expect(getLiquidLogoUrl({ type: 'gift_card', name })).toContain('croma.com');
+    }
+    // Two brand words are still not guessed: that's Gemini's job (or the built-in list's).
+    expect(getLiquidLogoUrl({ type: 'gift_card', name: 'Apollo Pharmacy Gift Card' })).toBeNull();
+  });
+
   it('resolves co-branded cards to co-brand marks', () => {
     const swiggy = getCardLogoUrl({ type: 'credit_card', name: 'Swiggy x HDFC' });
     const supermoney = getCardLogoUrl({ type: 'credit_card', name: 'Supermoney x AXIS' });

@@ -105,7 +105,9 @@ An account is any place money sits or is owed. Built-in types:
   filter pill). SpendVault CANNOT fetch a gift card's
   live balance from the brand: no brand offers that to other apps. The card's "Check balance" button
   copies its number and opens the brand's balance page (the link saved on the card, or a web search
-  for "<brand> gift card balance check" if none was saved). If the brand shows a different figure,
+  for "<brand> gift card balance check" if none was saved). The card's CARD button opens a sheet with
+  its balance, number and PIN, each copyable, for use at the till; a number with letters in it (an
+  Amazon-style claim code) is labelled "Code" there, an all-digit one "Card number". If the brand shows a different figure,
   edit the card and type the real figure as its Current Balance; the difference is recorded as a
   balance adjustment. Gift cards can't fund a loan or take a repayment in Debts, and aren't offered
   for credit card payments, investments or cashback deposits.
@@ -1245,8 +1247,14 @@ can tap "Restore from backup" on the first step to import an existing backup fil
 - The optional Gemini API key powers commodity prices, brand logos, the SMS filter, the gift card scan
   check, and this assistant.
   It's stored in the device keystore (never bundled); removing it disables all those AI features.
-  In Settings → AI Features you can Test a saved key, and a meter shows today's AI-fetch count against
-  the daily cap (50).
+  Saving a key tests it straight away and says whether it works (a failing key is still kept, since
+  the cause can be temporary); the Test button re-checks a saved key any time. Settings → AI Features
+  has a bar of today's AI requests from every feature against 50, SpendVault's own daily safety
+  limit. That limit is not Google's quota and only pauses automatic price/logo lookups until
+  tomorrow; the SMS filter, gift card check and this assistant keep working past it.
+  When the Gemini model is busy or too slow to answer, every AI feature automatically moves to a
+  backup Gemini model with the same key, so "Gemini is busy" or "took too long" only shows when none
+  of them can answer.
 - Asset Logos: Settings → Asset Logos — optionally add a logo.dev token for sharper brand logos.
   CO-BRANDED CREDIT CARDS show the PROGRAMME's logo, not the bank's, wherever the name mentions it —
   Amazon, Flipkart, Myntra, Tata Neu, Swiggy, Zomato, EazyDiner, IndiGo, Air India, Vistara, Marriott
@@ -1273,7 +1281,11 @@ can tap "Restore from backup" on the first step to import an existing backup fil
   an image URL is used as it is), Use Round Logo Instead (the back shows the round logo), and Reset
   to Default Wordmark. The choice is saved on the card and included in backups. Without the key the
   tile is hidden, unless the card already has a wordmark choice to reset. The secret key is stored in the phone's secure storage, separate from
-  the publishable logo.dev token, and is never included in backups. The Settings tile is "Logos"
+  the publishable logo.dev token, and is never included in backups. The secret key also finds the
+  website of a bank, wallet, gift card or stock whose name SpendVault doesn't know (say "Apollo
+  Pharmacy", or a smaller company outside its list of about 500 NSE stocks),
+  using logo.dev's name search (1 credit per 1,000 searches), once per name and before Gemini is asked;
+  without the key, Gemini looks it up, and without either it shows initials. The Settings tile is "Logos"
   (shown when you hold stocks/funds or a co-branded card).
   A co-branded card shows BOTH marks, on its tile and its detail screen: the brand fills the circle and
   the issuing bank sits on its lower-right rim as a small round stamp; the detail screen's line under
@@ -1303,7 +1315,20 @@ can tap "Restore from backup" on the first step to import an existing backup fil
   SMS auto-log keeps working in the background.
 
 # This assistant (Ask Vault)
-Read-only: it explains the app and reports on your data, and cannot add, edit or delete anything.
+It explains the app and reports on your data. By default it is read-only. With "Let Ask Vault prepare
+entries" turned on (Settings → AI Features, inside the Ask Vault card; off by default, and turned off
+again whenever Ask Vault itself or the Gemini key is removed), it can PREPARE entries when you ask it
+to log something: expenses, income, transfers between your accounts, bill payments (which roll the
+bill to its next due date, like LOG on the Bills screen) and Lending & Borrowing entries. Each appears
+as a card under the reply. "Review & log" opens the usual log form pre-filled, and only its Save logs
+it; a Lending & Borrowing card's "Log it" saves it directly, exactly as the Lending & Borrowing screen
+would. Cancel drops the card. A card that names an account, category, bill or person that doesn't
+exist, or a future date, says what's wrong and can't be logged. A card whose entry looks already logged
+(same date, amount and account, or the same person and kind) shows a yellow "already logged" warning;
+it can still be logged ("Log anyway" on a Lending & Borrowing card) in case it's a separate entry.
+It never edits or deletes anything.
+If a question mixes app or money questions with something else, it answers the app and money parts
+and says it can't help with the rest.
 It can't read attached files or photos; log stock buys and sells from the transaction log. This needs
 the Gemini key. It's opt-in (Settings → AI Features), and the first time you open it you must tap
 "Enable & continue" to consent. It sends a summary of your finances plus your question to Gemini to

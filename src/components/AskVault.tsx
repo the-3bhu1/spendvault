@@ -8,6 +8,11 @@ import {
   getSessions, upsertSession, deleteSession, newSessionId, type ChatSession,
 } from '../services/ChatHistoryService';
 import { askVaultReportHref, errorMessage } from '../utils';
+import { recheckProposal, findLikelyDuplicate, type EntryProposal } from '../services/askVaultProposals';
+import { addDebtWithEntry, addEntryToDebt } from '../services/debtEntries';
+import AskVaultProposalCard from './AskVaultProposalCard';
+import { LogTransactionForm } from './LogTransactionForm';
+import type { Transaction } from '../types';
 
 const SUGGESTIONS = [
   'How much did I spend this month?',
@@ -78,7 +83,7 @@ interface AskVaultProps {
 }
 
 export default function AskVault({ isOpen: _isOpen, onClose, onOpenSettings, isDemo }: AskVaultProps) {
-  const { data, updateUser } = useFinance();
+  const { data, updateUser, addDebt, updateDebt, addTransaction, updateTransaction } = useFinance();
   const [sessions, setSessions] = useState<ChatSession[]>(() => getSessions());
   const [sessionId, setSessionId] = useState<string>(() => newSessionId());
   const [messages, setMessages] = useState<Msg[]>(() => 
@@ -93,6 +98,10 @@ export default function AskVault({ isOpen: _isOpen, onClose, onOpenSettings, isD
   const [loading, setLoading] = useState(false);
   const [keyReady, setKeyReady] = useState<boolean | null>(null);
   const [showHistory, setShowHistory] = useState(false);
+  // The log form opened by a proposal's "Review & log": which card it belongs to, and its prefill.
+  const [proposalForm, setProposalForm] = useState<{
+    msgIndex: number; proposalId: string; initialData: Partial<Transaction>; paymentSourceAccountId?: string;
+  } | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
@@ -106,7 +115,7 @@ export default function AskVault({ isOpen: _isOpen, onClose, onOpenSettings, isD
   // exchange — and a chat with no real messages yet never creates an empty session.
   useEffect(() => {
     if (isDemo) return;
-    const clean = messages.filter(m => !m.error).map(({ role, text }) => ({ role, text }));
+    const clean = messages.filter(m => !m.error).map(({ role, text, proposals }) => (proposals?.length ? { role, text, proposals } : { role, text }));
     if (!clean.length) return;
     setSessions(upsertSession(sessionId, clean));
   }, [messages, sessionId, isDemo]);
@@ -137,18 +146,34 @@ export default function AskVault({ isOpen: _isOpen, onClose, onOpenSettings, isD
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
   }, [messages, loading]);
 
-  const send = async (rawText?: string) => {
+  // A question whose answer failed: the user message right before a trailing error bubble.
+  const failedQuestionIndex = () => {
+    const n = messages.length;
+    return n >= 2 && messages[n - 1].error && messages[n - 2].role === 'user' ? n - 2 : -1;
+  };
+
+  const send = async (rawText?: string, opts: { retry?: boolean } = {}) => {
     const text = (rawText ?? input).trim();
     if (!text || loading || blocked) return;
 
-    setInput('');
-    const newMsgs: Msg[] = [...messages, { role: 'user', text }];
+    // Retry (or sending the very same question again) answers the failed question in place: its
+    // error bubble goes and the question isn't added a second time, so the chat reads as if it
+    // never failed. Retry leaves whatever is being typed in the box alone.
+    if (!opts.retry) setInput('');
+    const failed = failedQuestionIndex();
+    const base = failed >= 0 && (opts.retry || messages[failed].text === text) ? messages.slice(0, failed) : messages;
+    const newMsgs: Msg[] = [...base, { role: 'user', text }];
     setMessages(newMsgs);
     setLoading(true);
 
     try {
-      const resp = await askVault(newMsgs.map(m => ({ role: m.role, text: m.text })), data);
-      setMessages([...newMsgs, { role: 'model', text: resp }]);
+      const resp = await askVault(
+        // Error bubbles are the app's, not Ask Vault's replies: never send them as its turns.
+        newMsgs.filter(m => !m.error).map(m => ({ role: m.role, text: m.text, proposals: m.proposals })),
+        data,
+        { allowEntries: !!data.user?.aiAssistantEntries },
+      );
+      setMessages([...newMsgs, { role: 'model', text: resp.text, ...(resp.proposals.length ? { proposals: resp.proposals } : {}) }]);
     } catch (err) {
       setMessages([
         ...newMsgs,
@@ -163,9 +188,54 @@ export default function AskVault({ isOpen: _isOpen, onClose, onOpenSettings, isD
     }
   };
 
+  const setProposal = (msgIndex: number, id: string, next: (p: EntryProposal) => EntryProposal) =>
+    setMessages(prev => prev.map((m, i) => (i === msgIndex && m.proposals
+      ? { ...m, proposals: m.proposals.map(p => (p.id === id ? next(p) : p)) }
+      : m)));
+
+  // The user's tap on a card. Re-checked against the data as it is now, since accounts, bills or
+  // people may have changed since the card was prepared. Debt entries are written here by the
+  // Lending & Borrowing screen's own code; everything else opens the regular log form pre-filled,
+  // and only its Save logs it.
+  const confirmProposal = (msgIndex: number, stored: EntryProposal) => {
+    const p = recheckProposal(stored, data);
+    if (p.problems.length) { setProposal(msgIndex, p.id, () => p); return; }
+
+    if (p.kind === 'debt') {
+      const deps = { debts: data.debts || [], transactions: data.transactions, addDebt, updateDebt, addTransaction, updateTransaction };
+      const debt = (data.debts || []).find(d => d.id === p.debtId);
+      const logInLedger = !!p.accountId;
+      if (debt) addEntryToDebt(deps, debt, p.amount, p.entry, p.description, p.date, p.accountId || '', logInLedger);
+      else if (p.entry === 'lent' || p.entry === 'borrowed') addDebtWithEntry(deps, p.person, p.amount, p.entry, p.description, p.date, p.accountId || '', logInLedger);
+      else return; // recheck already rules this out
+      setProposal(msgIndex, p.id, q => ({ ...q, status: 'logged' }));
+      return;
+    }
+
+    if (p.kind === 'transaction') {
+      setProposalForm({
+        msgIndex, proposalId: p.id,
+        initialData: {
+          description: p.description, amount: p.amount, category: p.category, date: p.date,
+          accountId: p.accountId, type: p.flow === 'income' ? 'credit' : 'debit',
+          // Same as the Bills screen's LOG: linking the bill is what rolls it on save.
+          ...(p.billId ? { recurringBillId: p.billId } : {}),
+        },
+      });
+    } else {
+      // A transfer is logged on the account the money leaves, with the other side as its
+      // counterpart; the form names it ("Transfer to …") and writes both legs.
+      setProposalForm({
+        msgIndex, proposalId: p.id,
+        initialData: { amount: p.amount, date: p.date, category: 'Transfer', accountId: p.fromId, type: 'debit' },
+        paymentSourceAccountId: p.toId,
+      });
+    }
+  };
+
   const retry = () => {
-    const lastUser = [...messages].reverse().find(m => m.role === 'user');
-    if (lastUser) send(lastUser.text);
+    const failed = failedQuestionIndex();
+    if (failed >= 0) send(messages[failed].text, { retry: true });
   };
 
   const newChat = () => {
@@ -182,9 +252,14 @@ export default function AskVault({ isOpen: _isOpen, onClose, onOpenSettings, isD
     setShowHistory(false);
   };
 
+  // Deleting from the history list keeps you in the list. Deleting the open chat still clears it
+  // behind the list (newChat), but the list only closes once it's empty: its back arrow is hidden
+  // with no saved chats, so staying would leave only the close button.
   const removeSession = (id: string) => {
-    setSessions(deleteSession(id));
+    const remaining = deleteSession(id);
+    setSessions(remaining);
     if (id === sessionId) newChat();
+    setShowHistory(remaining.length > 0);
   };
 
   return (
@@ -295,7 +370,16 @@ export default function AskVault({ isOpen: _isOpen, onClose, onOpenSettings, isD
               <div key={i} className={`askvault-row ${m.role === 'user' ? 'user' : 'model'}`}>
                 <div className={`askvault-bubble ${m.role} ${m.error ? 'error' : ''}`}>
                   {m.role === 'model' && !m.error ? renderMarkdown(m.text) : m.text}
-                  {m.error && (
+                  {m.proposals?.map(p => (
+                    <AskVaultProposalCard
+                      key={p.id}
+                      proposal={p}
+                      onConfirm={() => confirmProposal(i, p)}
+                      onCancel={() => setProposal(i, p.id, q => ({ ...q, status: 'cancelled' }))}
+                      duplicate={p.status === 'pending' ? findLikelyDuplicate(p, data) : null}
+                    />
+                  ))}
+                  {m.error && i === messages.length - 1 && (
                     <button className="askvault-retry" onClick={retry}>Retry</button>
                   )}
                   {m.role === 'model' && !m.error && (
@@ -321,6 +405,16 @@ export default function AskVault({ isOpen: _isOpen, onClose, onOpenSettings, isD
           </div>
         )}
       </div>
+
+      {/* The regular log form, for a proposal's "Review & log". Its Save is what logs the entry. */}
+      {proposalForm && (
+        <LogTransactionForm
+          initialData={proposalForm.initialData}
+          initialPaymentSourceAccountId={proposalForm.paymentSourceAccountId}
+          onSuccess={() => setProposal(proposalForm.msgIndex, proposalForm.proposalId, q => ({ ...q, status: 'logged' }))}
+          onClose={() => setProposalForm(null)}
+        />
+      )}
 
       {/* Footer */}
       {!blocked && !showHistory && (

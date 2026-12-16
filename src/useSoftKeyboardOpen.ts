@@ -23,6 +23,12 @@ const KEYBOARD_MIN_PX = 150;
  * the back gesture closes the keyboard but leaves the field focused. A shorter viewport alone
  * isn't either: a desktop window can be resized. The baseline resets when the width changes
  * (rotation, window resize), since the full height is different there.
+ *
+ * Once open, it stays open until the viewport actually grows back, even after the field loses
+ * focus. Tapping a button under the field (Save Key, say) blurs the field a few ms after the finger
+ * goes down, while the keyboard is still up and the WebView still short. Showing the nav at that
+ * moment puts the pill right over the button, the finger lifts on the pill, and the browser sends the
+ * click to their common ancestor instead of the button: the first tap does nothing.
  */
 export function useSoftKeyboardOpen(): boolean {
   const [open, setOpen] = useState(false);
@@ -32,6 +38,7 @@ export function useSoftKeyboardOpen(): boolean {
     const height = () => vv?.height ?? window.innerHeight;
     let baseWidth = window.innerWidth;
     let baseHeight = height();
+    let isOpen = false;
 
     const update = () => {
       if (window.innerWidth !== baseWidth) {
@@ -40,7 +47,10 @@ export function useSoftKeyboardOpen(): boolean {
       }
       const h = height();
       baseHeight = Math.max(baseHeight, h);
-      setOpen(isTextEntry(document.activeElement) && baseHeight - h > KEYBOARD_MIN_PX);
+      const shrunk = baseHeight - h > KEYBOARD_MIN_PX;
+      // Opening needs a focused text field; staying open only needs the viewport to stay short.
+      isOpen = shrunk && (isOpen || isTextEntry(document.activeElement));
+      setOpen(isOpen);
     };
 
     // focusout fires before focus lands on the next field: wait a tick so moving from one field to

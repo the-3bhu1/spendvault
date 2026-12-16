@@ -17,6 +17,11 @@ export const giftCardDaysLeft = (acc: Pick<Account, 'giftCardExpiry'>, today = n
   return Math.round((end.getTime() - start.getTime()) / 86_400_000);
 };
 
+/** What to call a gift card's number where it's shown: an alphanumeric one (an Amazon claim code,
+ *  say) is a "Code"; an all-digit one is a "Card number", as printed on the card. */
+export const giftCardNumberLabel = (value: string): 'Code' | 'Card number' =>
+  /[A-Za-z]/.test(value) ? 'Code' : 'Card number';
+
 /** The page "Check balance" opens: the brand's own page if the user saved one, else a web search for it. */
 export const giftCardBalanceHref = (acc: Pick<Account, 'name' | 'giftCardBalanceUrl'>): string => {
   const url = acc.giftCardBalanceUrl?.trim();

@@ -1,6 +1,6 @@
-import { NativeBiometric } from '@capgo/capacitor-native-biometric';
 import { Capacitor } from '@capacitor/core';
-import { getCachedLogo, getCardCoBrandDomain, notifyLogosUpdated } from './LogoService';
+import { getCachedLogo, getCardCoBrandDomain, notifyLogosUpdated, forgetLogoDevSearchMisses } from './LogoService';
+import { getLogoDevSecret, writeLogoDevSecret } from './logoDevKey';
 import { getCardGradients } from '../utils';
 import type { Account } from '../types';
 import {
@@ -30,8 +30,6 @@ export { getCachedBrandmark, getCachedBrandLogo, type BrandmarkTheme } from './b
 // and it is never part of a backup or a shared file. Anyone who can open the app could still use it;
 // the free plan's spend is capped by its credits, and the key can be rotated in the logo.dev dashboard.
 
-const SECRET_SERVER = 'spendvault.logodev'; // keystore namespace
-const WEB_DEV_SECRET = 'logo_dev_secret_dev'; // web-only fallback
 const API = 'https://api.logo.dev/v2/brands';
 /** Download width. The mark is drawn ~120px wide on the card; 400 keeps it sharp at 3× and small. */
 const DOWNLOAD_SIZE = 400;
@@ -40,30 +38,15 @@ const LOGO_DOWNLOAD_SIZE = 256;
 const isNative = Capacitor.isNativePlatform();
 
 // ── The secret key ───────────────────────────────────────────────────────────────────────────────
-export async function setLogoDevSecret(key: string): Promise<void> {
-  const trimmed = key.trim();
-  if (isNative) {
-    try { await NativeBiometric.deleteCredentials({ server: SECRET_SERVER }); } catch { /* none stored */ }
-    if (trimmed) await NativeBiometric.setCredentials({ username: 'logodev', password: trimmed, server: SECRET_SERVER });
-  } else {
-    if (trimmed) localStorage.setItem(WEB_DEV_SECRET, trimmed);
-    else localStorage.removeItem(WEB_DEV_SECRET);
-  }
-  // A new key deserves a fresh try at every brand an old one found nothing for (or failed on).
-  forgetBrandAssetMisses();
-  lastStatus = undefined;
-}
+export { getLogoDevSecret };
 
-export async function getLogoDevSecret(): Promise<string | null> {
-  try {
-    if (isNative) {
-      const { password } = await NativeBiometric.getCredentials({ server: SECRET_SERVER });
-      return password || null;
-    }
-    return localStorage.getItem(WEB_DEV_SECRET) || null;
-  } catch {
-    return null;
-  }
+export async function setLogoDevSecret(key: string): Promise<void> {
+  await writeLogoDevSecret(key);
+  // A new key deserves a fresh try at every brand an old one found nothing for (or failed on),
+  // and at every account name its name search couldn't place.
+  forgetBrandAssetMisses();
+  forgetLogoDevSearchMisses();
+  lastStatus = undefined;
 }
 
 export async function hasLogoDevSecret(): Promise<boolean> {

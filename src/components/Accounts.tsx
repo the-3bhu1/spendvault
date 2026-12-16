@@ -1368,7 +1368,7 @@ export default function Accounts({ onViewStatement, reveal, onLogTransaction }: 
     <div className="flex-col gap-6" style={{ maxWidth: '600px', margin: '0 auto', width: '100%' }}>
       <div className="flex justify-between row-with-action align-center" style={{ marginBottom: '1rem' }}>
         <h2 className="text-mono" style={{ fontSize: '1.5rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '1px', margin: 0 }}>accounts</h2>
-        <button className="btn btn-primary" onClick={() => openAddModal()}>
+        <button className="btn btn-primary btn-page" onClick={() => openAddModal()}>
           + Add New
         </button>
       </div>

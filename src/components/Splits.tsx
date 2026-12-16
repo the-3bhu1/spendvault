@@ -235,7 +235,7 @@ export default function Splits() {
         <>
           <div className="flex justify-between row-with-action align-center">
             <h2 className="text-mono" style={{ fontSize: '1.5rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '1px', margin: 0 }}>group splits</h2>
-            <button className="btn btn-primary flex align-center gap-2" onClick={() => setActiveView('create_event')}>
+            <button className="btn btn-primary btn-page flex align-center gap-2" onClick={() => setActiveView('create_event')}>
               <Plus size={18} strokeWidth={3} /> <span>New Event</span>
             </button>
           </div>

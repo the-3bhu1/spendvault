@@ -951,7 +951,7 @@ export default function Transactions({ filterRequest, logRequest }: { filterRequ
         <div style={{ display: 'flex', width: '100%', justifyContent: 'space-between', alignItems: 'center' }}>
           <div className="flex gap-3 align-center">
             <button
-              className="btn btn-primary"
+              className="btn btn-primary btn-page"
               style={{ fontWeight: 800, letterSpacing: '1px' }}
               onClick={() => setShowFilters(!showFilters)}
             >
@@ -959,7 +959,7 @@ export default function Transactions({ filterRequest, logRequest }: { filterRequ
             </button>
             {isFilterActive && (
               <button
-                className="btn btn-secondary"
+                className="btn btn-secondary btn-page"
                 onClick={clearFilters}
                 style={{ fontWeight: 800, letterSpacing: '1px' }}
               >
@@ -967,8 +967,16 @@ export default function Transactions({ filterRequest, logRequest }: { filterRequ
               </button>
             )}
           </div>
-          <button className="btn btn-primary" onClick={openAddModal} style={{ fontWeight: 800, letterSpacing: '1px' }}>
-            + Log Transaction
+          {/* With a filter on, Minimize + Clear + this don't fit a ~360px phone (Galaxy S23/S24) at
+              the page-button size, so there it reads "+ Log" (see .btn-shortens in index.css). */}
+          <button
+            className={`btn btn-primary btn-page${isFilterActive ? ' btn-shortens' : ''}`}
+            onClick={openAddModal}
+            style={{ fontWeight: 800, letterSpacing: '1px' }}
+            aria-label="Log transaction"
+          >
+            <span className="btn-label-full">+ Log Transaction</span>
+            <span className="btn-label-short">+ Log</span>
           </button>
         </div>
       </div>

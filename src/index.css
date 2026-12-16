@@ -1729,6 +1729,18 @@ tr:hover td {
     font-size: 0.70rem;
   }
 
+  /* Top-of-page actions (+ Add New, + Log Transaction, Filters, New Bill…) are the page's main
+     buttons, not one of a card's crowded row of small ones, so they don't take the compact size
+     above: that left them 25px tall with 11px text, easy to miss on a phone. They scale with the
+     screen instead, within limits: at least 40px tall everywhere; text from ~12.4px on a 360px-wide
+     phone (Galaxy S23/S24) to 14px at most, so a big phone or tablet doesn't get oversized buttons.
+     Two classes, so it wins over the compact .btn rule whatever the order. */
+  .btn.btn-page {
+    min-height: 40px;
+    padding: 0 clamp(0.75rem, 3vw, 1.1rem);
+    font-size: clamp(0.75rem, 0.55rem + 1vw, 0.875rem);
+  }
+
   /* Mobile compact flex gaps for actions */
   .flex.gap-2 {
     gap: 0.2rem;
@@ -1742,6 +1754,14 @@ tr:hover td {
     width: 14px;
     height: 14px;
   }
+}
+
+/* A page button with a shorter label for when its row is crowded on a narrow phone: the full label
+   normally, the short one below 380px while the button carries .btn-shortens. */
+.btn-label-short { display: none; }
+@media (max-width: 379px) {
+  .btn-shortens .btn-label-full { display: none; }
+  .btn-shortens .btn-label-short { display: inline; }
 }
 
 .transaction-grid-header {
@@ -2579,6 +2599,27 @@ tr:hover td {
   opacity: 0.75;
 }
 .askvault-report:active { opacity: 1; }
+
+/* Ask Vault entry proposals: one card per prepared entry, under the reply that prepared it. */
+.askvault-proposal {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin-top: 0.6rem;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: var(--bg-color);
+}
+.askvault-proposal.cancelled { opacity: 0.6; }
+.askvault-proposal-kind {
+  font-size: 0.65rem;
+  font-family: var(--font-mono, monospace);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--accent);
+}
+.askvault-proposal-btn { flex: 1; padding: 0.45rem 0.6rem; font-size: 0.75rem; }
 
 .askvault-typing { display: flex; gap: 4px; align-items: center; }
 .askvault-typing span {
