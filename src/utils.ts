@@ -261,7 +261,7 @@ export const mySplitShare = (item: Pick<SplitItem, 'amount' | 'involvedPeople' |
     : (equalSplitShares(item)['me'] ?? 0);
 
 // How much of a row a Passive Log currently takes out of Spends — statsAmount's carve-out, alone.
-const rowExclusion = (tx: Pick<Transaction, 'amount' | 'excludedAmount' | 'excludeFromStats'>) =>
+export const rowExclusion = (tx: Pick<Transaction, 'amount' | 'excludedAmount' | 'excludeFromStats'>) =>
   tx.excludeFromStats ? (tx.excludedAmount ?? tx.amount) : 0;
 
 /* A ledger row linked to a split item holds the whole bill, but only your share of it is your spend —
@@ -1665,7 +1665,7 @@ export const getCardGradients = (themeIndex: number, network?: CardNetwork, card
   return themes[index];
 };
 
-export const APP_VERSION = 'v2.3.6';
+export const APP_VERSION = 'v2.3.7';
 
 // Where support mail and Ask Vault answer reports go.
 export const SUPPORT_EMAIL = 'tribhuvankomarla@gmail.com';

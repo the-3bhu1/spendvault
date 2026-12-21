@@ -129,8 +129,13 @@ export default function AskVault({ isOpen: _isOpen, onClose, onOpenSettings, isD
     if (!vv) return;
     const apply = () => {
       if (overlayRef.current) {
+        // Keep the same distance from the bottom of the chat while the area resizes, so the
+        // latest messages ride up above the keyboard instead of being covered by it.
+        const sc = scrollRef.current;
+        const fromBottom = sc ? sc.scrollHeight - sc.scrollTop - sc.clientHeight : 0;
         overlayRef.current.style.height = `${vv.height}px`;
         overlayRef.current.style.top = `${vv.offsetTop}px`;
+        if (sc && sc.clientHeight > 0) sc.scrollTop = sc.scrollHeight - sc.clientHeight - fromBottom;
       }
     };
     apply();

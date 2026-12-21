@@ -525,7 +525,16 @@ export interface DebtTransaction {
   description: string;
   type: 'lent' | 'borrowed' | 'repayment_received' | 'repayment_sent';
   linkedTxId?: string;
+  /** Linked to a part-paid purchase picked whole (its full price), not just the row `linkedTxId`
+   *  names, which then holds only the primary account's share. Same meaning as SplitItem's. */
+  wholePurchase?: boolean;
   markedDone?: boolean;
+  /** What linking this entry to an ordinary ledger row (Link Ledger, not Log in Ledger) took out of
+   *  that row's Spends or Income as a Passive Log: `added` is exactly what the app added on top of
+   *  whatever the row already left out, and all it ever takes back on unlink. 0 when the row was
+   *  already carved by hand far enough, so a carve the user made stays theirs. See
+   *  syncDebtLedgerPassive. */
+  ledgerCarve?: { added: number };
 }
 
 export interface Debt {

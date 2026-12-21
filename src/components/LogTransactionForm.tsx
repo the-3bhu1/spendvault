@@ -1669,6 +1669,8 @@ export const LogTransactionForm: React.FC<LogTransactionFormProps> = ({
                           background: mode === entry ? 'var(--accent)' : 'transparent',
                           color: mode === entry ? '#ffffff' : 'var(--text-secondary)'
                         }}
+                        // Keep focus (and the on-screen keyboard) on the amount input while switching.
+                        onMouseDown={e => e.preventDefault()}
                         onClick={() => setCashbackEntryMode(i, mode)}
                       >
                         {mode === 'percent' ? '%' : mode === 'units' ? 'PTS' : '₹'}

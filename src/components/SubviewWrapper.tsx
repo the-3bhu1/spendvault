@@ -6,12 +6,19 @@ interface SubviewWrapperProps {
   children: React.ReactNode;
   onBack: () => void;
   footer?: React.ReactNode;
+  /** For a screen whose action button is the last thing in its content, scrolling with it: end the
+   *  scroll with that button where a floating `footer` would sit (80px above the bottom), not higher.
+   *  .main-content already leaves 6.5rem below every screen, so drop this wrapper's own padding and
+   *  pull its bottom down by the rest. Done on the wrapper, not the button: the wrapper's overflowX
+   *  clips vertically too, so a negative margin inside it would cut the button off. */
+  endAtFooterLine?: boolean;
 }
 
-export const SubviewWrapper = ({ title, children, onBack, footer }: SubviewWrapperProps) => (
+export const SubviewWrapper = ({ title, children, onBack, footer, endAtFooterLine }: SubviewWrapperProps) => (
   <div className="flex-col gap-6 animate-opacity" style={{ 
     position: 'relative', 
-    paddingBottom: footer ? '96px' : '40px',
+    paddingBottom: footer ? '96px' : endAtFooterLine ? 0 : '40px',
+    marginBottom: endAtFooterLine ? 'calc(80px - 6.5rem)' : undefined,
     overflowX: 'hidden',
     /* Only bites where the parent is a flex column WITH a height to give away — the splits tab is
        the one that is, and there it lets an empty list centre itself in what is left of the screen
@@ -37,11 +44,9 @@ export const SubviewWrapper = ({ title, children, onBack, footer }: SubviewWrapp
       {children}
     </div>
     {footer && (
-      <div className="animate-opacity" style={{ 
+      <div className="animate-opacity subview-footer" style={{ 
         position: 'fixed', 
         bottom: 'calc(80px + var(--safe-area-inset-bottom))', 
-        left: '1.5rem', 
-        right: '1.5rem', 
         zIndex: 100,
         background: 'transparent'
       }}>

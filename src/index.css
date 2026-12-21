@@ -404,6 +404,16 @@ select {
   padding: 2rem;
 }
 
+/* A SubviewWrapper's floating footer button spans exactly the page content's width, the same as a
+   button that sits in the content (Add Log's Create Record), so the two read as one size. It is
+   position: fixed, so it cannot inherit that width: these insets mirror .container's padding, and
+   on a screen wider than its 1200px max width, the centring too. The phone value is in the
+   max-width: 768px block below, next to .container's own. */
+.subview-footer {
+  left: max(2rem, calc((100% - 1200px) / 2 + 2rem));
+  right: max(2rem, calc((100% - 1200px) / 2 + 2rem));
+}
+
 .flex {
   display: flex;
 }
@@ -774,8 +784,8 @@ h3 {
 
 .glass {
   background: var(--glass-bg);
-  backdrop-filter: blur(24px) saturate(180%);
   -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 4px;
 }
@@ -973,6 +983,13 @@ input[type="checkbox"]:disabled {
   margin-bottom: 1rem;
 }
 
+/* The Add Log and Add Bill forms space their fields with the flex gap alone; a group's own bottom margin
+   would stack on top of it and double the distance between fields. */
+.debt-log-form > .input-group,
+.debt-log-form > .grid > .input-group {
+  margin-bottom: 0;
+}
+
 .input-group label {
   font-family: var(--font-mono);
   font-size: 0.75rem;
@@ -1119,8 +1136,8 @@ tr:hover td {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.75);
-  backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
@@ -1313,8 +1330,11 @@ tr:hover td {
   /* Sheet gradient over the tint — the front face of the pane. Colour last, image first: the
      shorthand paints images above the background-colour. */
   background: var(--glass-surface), var(--glass-tint);
-  backdrop-filter: var(--glass-filter);
+  /* Prefixed line FIRST, everywhere in this file. The build's CSS minifier merges the pair and
+     keeps only the last one; with -webkit- last, Android's WebView (Chrome 113, unprefixed only)
+     got no blur at all while desktop Chrome looked fine. */
   -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
   /* Top sheen only — the bar's own border-bottom is its lower edge, so a bottom inset here would
      double it into a 2px rule. A full --glass-rim is likewise wrong on a bar that runs off both
      sides of the screen: it would draw vertical hairlines against nothing. */
@@ -1642,6 +1662,11 @@ tr:hover td {
     padding: 0.5rem;
   }
 
+  .subview-footer {
+    left: 0.5rem;
+    right: 0.5rem;
+  }
+
   /* Has to follow .container above: .main-content is also a .container, and that rule's padding
      shorthand would otherwise reset the bottom gap set on .main-content to 0.5rem. */
   .main-content {
@@ -1875,8 +1900,8 @@ tr:hover td {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.85);
-  backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
   z-index: 9999;
   display: flex;
   flex-direction: column;

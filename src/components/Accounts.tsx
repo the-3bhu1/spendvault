@@ -1,5 +1,6 @@
 import { Fragment, useState, useRef, useEffect, useMemo, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { format, parseISO } from 'date-fns';
+import { isAccountUnused, accountOwnData } from '../services/accountReferences';
 import { useFinance } from '../FinanceContext';
 import { Pencil, Trash2, Plus, FileText, CreditCard, Check, X, RefreshCw, ChevronDown, CalendarDays, Nfc, ScanLine, Ticket, Landmark, Loader2 } from 'lucide-react';
 import { fetchStockPrice, fetchMFNav, getCachedPrice, fetchPricesForSymbols, isCacheFresh, searchMFByName, searchStockByName, fetchCommodityPriceINR, getCachedCommodityPriceINR, isCommodityCacheFresh, getCommodityVendorFound } from '../services/MarketDataService';
@@ -175,13 +176,16 @@ const ACCOUNT_NAME_PLACEHOLDER: Record<string, string> = {
 };
 
 export default function Accounts({ onViewStatement, reveal, onLogTransaction }: { onViewStatement: (acc: Account) => void; reveal?: { id: string; n: number } | null; onLogTransaction?: (prefill: Partial<Transaction>, onSaved: () => void) => void }) {
-  const { data, addAccount, updateAccount, archiveAccount, restoreAccount, addTransaction } = useFinance();
+  const { data, addAccount, updateAccount, archiveAccount, restoreAccount, deleteAccount, addTransaction, smsQueue } = useFinance();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [viewingCard, setViewingCard] = useState<Account | null>(null);
   const [viewingGiftCard, setViewingGiftCard] = useState<Account | null>(null);
   const [viewingBankDetails, setViewingBankDetails] = useState<Account | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const deletingAccount = deleteConfirmId ? data.accounts.find(a => a.id === deleteConfirmId) : undefined;
+  const deletePermanently = !!deletingAccount && isAccountUnused(data, deletingAccount.id, smsQueue);
+  const deletingOwnData = deletePermanently && deletingAccount ? accountOwnData(deletingAccount) : [];
   const [linkConfirm, setLinkConfirm] = useState<{ cardName: string; bankName: string; moving: number; ownBalance: number } | null>(null);
   const [cardPromptBank, setCardPromptBank] = useState<Account | null>(null);
   const [gcPurchasePrompt, setGcPurchasePrompt] = useState<{ account: Account; value: number; month: string } | null>(null);
@@ -2220,13 +2224,25 @@ export default function Accounts({ onViewStatement, reveal, onLogTransaction }: 
                     <span className="text-mono" style={{ fontSize: '0.9rem', fontWeight: 700 }}>{acc.name}</span>
                     <span className="text-mono text-muted text-xs" style={{ textTransform: 'capitalize' }}>{acc.type.replace(/_/g, ' ')} · deleted</span>
                   </div>
-                  <button
-                    className="btn btn-secondary"
-                    style={{ fontSize: '0.72rem', padding: '0.4rem 0.9rem' }}
-                    onClick={() => restoreAccount(acc.id)}
-                  >
-                    Restore
-                  </button>
+                  <div className="flex align-center gap-2" style={{ flexShrink: 0 }}>
+                    {/* Only an account nothing points at can go for good — see accountReferences. */}
+                    {isAccountUnused(data, acc.id, smsQueue) && (
+                      <button
+                        className="btn btn-danger"
+                        style={{ fontSize: '0.72rem', padding: '0.4rem 0.9rem' }}
+                        onClick={() => setDeleteConfirmId(acc.id)}
+                      >
+                        Delete
+                      </button>
+                    )}
+                    <button
+                      className="btn btn-secondary"
+                      style={{ fontSize: '0.72rem', padding: '0.4rem 0.9rem' }}
+                      onClick={() => restoreAccount(acc.id)}
+                    >
+                      Restore
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>}
@@ -3857,15 +3873,21 @@ export default function Accounts({ onViewStatement, reveal, onLogTransaction }: 
       )}
 
       {/* Custom Confirmation Dialog */}
+      {/* An account with any history is archived, so that history keeps its name. One that nothing
+          points at has nothing to keep and is deleted for good — from the list or from Archived. */}
       <ConfirmDialog
         isOpen={!!deleteConfirmId}
-        title="Delete Account?"
-        message="This account will be removed from your accounts list and won't appear when adding new transactions. Its past transactions are kept and will show its name marked as deleted. You can restore it anytime from the Archived section."
-        confirmLabel="Delete"
+        title={deletePermanently ? 'Delete Permanently?' : 'Delete Account?'}
+        message={deletePermanently
+          ? `Nothing in your data uses ${deletingAccount?.name || 'this account'}, so it will be deleted for good${deletingOwnData.length > 0 ? `, along with ${joinList(deletingOwnData)}` : ''}. This can't be undone.`
+          : "This account will be removed from your accounts list and won't appear when adding new transactions. Its past transactions are kept and will show its name marked as deleted. You can restore it anytime from the Archived section."}
+        confirmLabel={deletePermanently ? 'Delete Permanently' : 'Delete'}
         cancelLabel="Cancel"
+        isDanger={deletePermanently}
         onConfirm={() => {
           if (deleteConfirmId) {
-            archiveAccount(deleteConfirmId);
+            if (deletePermanently) deleteAccount(deleteConfirmId);
+            else archiveAccount(deleteConfirmId);
             setDeleteConfirmId(null);
           }
         }}
@@ -3970,3 +3992,7 @@ export default function Accounts({ onViewStatement, reveal, onLogTransaction }: 
     </div>
   );
 }
+
+/** "a", "a and b", "a, b and c". */
+const joinList = (parts: string[]) =>
+  parts.length <= 1 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
