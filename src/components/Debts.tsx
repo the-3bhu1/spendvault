@@ -34,6 +34,7 @@ import { generateId, formatCurrency, calculateBalance, getCurrentMonthStr, error
   debtEntryEffect, debtEntriesChronological, debtNetBalance, debtRunningBalances } from '../utils';
 import { buildDebtShareImages } from '../services/debtImage';
 import { defaultEntryWord, addDebtWithEntry, addEntryToDebt, type DebtEntryDeps } from '../services/debtEntries';
+import { previewDebtCarve } from '../services/debtLedgerPassive';
 import { blobToBase64 } from '../services/shareCanvas';
 import type { Debt, DebtTransaction, Account, Transaction } from '../types';
 
@@ -164,16 +165,16 @@ export default function Debts() {
   // proposals so both write an entry the same way.
   const entryDeps: DebtEntryDeps = { debts, transactions: data.transactions, addDebt, updateDebt, addTransaction, updateTransaction };
 
-  const handleAddDebt = (name: string, amount: number, type: 'lent' | 'borrowed', desc: string, date: string, accountId: string, logInLedger: boolean, linkedTxId?: string) => {
-    addDebtWithEntry(entryDeps, name, amount, type, desc, date, accountId, logInLedger, linkedTxId);
+  const handleAddDebt = (name: string, amount: number, type: 'lent' | 'borrowed', desc: string, date: string, accountId: string, logInLedger: boolean, linkedTxId?: string, wholePurchase?: boolean) => {
+    addDebtWithEntry(entryDeps, name, amount, type, desc, date, accountId, logInLedger, linkedTxId, wholePurchase);
     setShowAddModal(false);
   };
 
-  const handleAddTransaction = (amount: number, type: DebtTransaction['type'], desc: string, date: string, accountId: string, logInLedger: boolean, linkedTxId?: string) => {
+  const handleAddTransaction = (amount: number, type: DebtTransaction['type'], desc: string, date: string, accountId: string, logInLedger: boolean, linkedTxId?: string, wholePurchase?: boolean) => {
     if (!activeDebtId) return;
     const debt = debts.find(d => d.id === activeDebtId);
     if (!debt) return;
-    addEntryToDebt(entryDeps, debt, amount, type, desc, date, accountId, logInLedger, linkedTxId);
+    addEntryToDebt(entryDeps, debt, amount, type, desc, date, accountId, logInLedger, linkedTxId, wholePurchase);
   };
 
   return (
@@ -307,7 +308,7 @@ export default function Debts() {
 function DebtDetail({ debt, onBack, onAddTx, onUpdateDebt, onDelete, setConfirmConfig, existingNames }: {
   debt: Debt,
   onBack: () => void,
-  onAddTx: (amt: number, type: DebtTransaction['type'], desc: string, date: string, accountId: string, logInLedger: boolean, linkedTxId?: string) => void,
+  onAddTx: (amt: number, type: DebtTransaction['type'], desc: string, date: string, accountId: string, logInLedger: boolean, linkedTxId?: string, wholePurchase?: boolean) => void,
   onUpdateDebt: (debt: Debt) => void,
   onDelete: () => void,
   setConfirmConfig: (config: ConfirmConfig | null) => void,
@@ -788,7 +789,7 @@ function DebtDetail({ debt, onBack, onAddTx, onUpdateDebt, onDelete, setConfirmC
           hasLent={hasLent}
           hasBorrowed={hasBorrowed}
           accounts={data.accounts}
-          onAdd={(amt, type, desc, date, accountId, logInLedger, linkedTxId) => { onAddTx(amt, type, desc, date, accountId, logInLedger, linkedTxId); setShowActionModal(null); }}
+          onAdd={(amt, type, desc, date, accountId, logInLedger, linkedTxId, wholePurchase) => { onAddTx(amt, type, desc, date, accountId, logInLedger, linkedTxId, wholePurchase); setShowActionModal(null); }}
           onClose={() => setShowActionModal(null)}
         />
       )}
@@ -801,9 +802,11 @@ function DebtDetail({ debt, onBack, onAddTx, onUpdateDebt, onDelete, setConfirmC
           currentBalance={netBalance}
           transactions={debt.transactions}
           accounts={data.accounts}
-          onAdd={(amt, type, desc, date, accountId, _logInLedger, linkedTxId) => {
-            // Sync with ledger if linked
-            const ledgerTx = data.transactions.find(t => t.linkedTransactionIds?.includes(editingTx.id));
+          onAdd={(amt, type, desc, date, accountId, _logInLedger, linkedTxId, wholePurchase) => {
+            // Sync with ledger if linked. Found from either side of the link: an entry made on the Add
+            // Log screen used to be linked from the entry alone (see healDebtBackLinks).
+            const ledgerTx = data.transactions.find(t => t.linkedTransactionIds?.includes(editingTx.id))
+              || (editingTx.linkedTxId ? data.transactions.find(t => t.id === editingTx.linkedTxId) : undefined);
             if (ledgerTx) {
               // An auto-created mirror takes its debit/credit from the debt direction, so a
               // retype has to flip it too. A manually linked real transaction keeps its own.
@@ -833,7 +836,14 @@ function DebtDetail({ debt, onBack, onAddTx, onUpdateDebt, onDelete, setConfirmC
 
             // Always update the debt record itself with all custom fields (amt, desc, etc)
             const updatedTxs = debt.transactions.map(t =>
-              t.id === editingTx.id ? { ...t, amount: amt, type, description: (desc || '').trim(), date, linkedTxId } : t
+              t.id === editingTx.id ? {
+                ...t, amount: amt, type, description: (desc || '').trim(), date,
+                // The form only hands back a link it made itself; a row already linked (shown as "Log
+                // in Ledger") stays this entry's row. Writing undefined here used to drop the entry's
+                // side of the link on every edit, and with it the share left out of that row's stats.
+                linkedTxId: ledgerTx ? ledgerTx.id : linkedTxId,
+                wholePurchase: ledgerTx ? t.wholePurchase : (linkedTxId && wholePurchase ? true : undefined)
+              } : t
             );
             const balanced = debtNetBalance(updatedTxs) === 0;
             const finalTxs = balanced ? updatedTxs.map(t => ({ ...t, markedDone: true })) : updatedTxs;
@@ -967,7 +977,7 @@ const debtAccountOptions = (accounts: Account[], transactions: Transaction[], ex
 function AddDebtModal({ existingNames, accounts, onAdd, onClose }: {
   existingNames: string[],
   accounts: Account[],
-  onAdd: (name: string, amt: number, type: 'lent' | 'borrowed', desc: string, date: string, accountId: string, logInLedger: boolean, linkedTxId?: string) => void,
+  onAdd: (name: string, amt: number, type: 'lent' | 'borrowed', desc: string, date: string, accountId: string, logInLedger: boolean, linkedTxId?: string, wholePurchase?: boolean) => void,
   onClose: () => void
 }) {
   const [name, setName] = useState('');
@@ -979,6 +989,7 @@ function AddDebtModal({ existingNames, accounts, onAdd, onClose }: {
   const [logInLedger, setLogInLedger] = useState(true);
   const [isLinking, setIsLinking] = useState(false);
   const [linkedTxId, setLinkedTxId] = useState<string | null>(null);
+  const [linkedWhole, setLinkedWhole] = useState(false);
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
 
   const suggestions = useMemo(() => {
@@ -1008,7 +1019,7 @@ function AddDebtModal({ existingNames, accounts, onAdd, onClose }: {
     // More than zero, the same rule as the entry form below: "-25" is not empty, so the old `!amount`
     // test let a negative debt through.
     if (!name || !((parseFloat(amount) || 0) > 0) || (logInLedger && !accountId)) return;
-    onAdd(name, parseFloat(amount), type, desc, date, accountId, logInLedger, linkedTxId || undefined);
+    onAdd(name, parseFloat(amount), type, desc, date, accountId, logInLedger, linkedTxId || undefined, linkedWhole);
   };
 
   return (
@@ -1016,18 +1027,9 @@ function AddDebtModal({ existingNames, accounts, onAdd, onClose }: {
       <SubviewWrapper
         title="Add Log"
         onBack={onClose}
-        footer={
-          <button
-            className="btn btn-primary w-100"
-            style={{ padding: '1rem' }}
-            disabled={!name || !((parseFloat(amount) || 0) > 0) || (logInLedger && !accountId)}
-            onClick={handleCreateRecord}
-          >
-            Create Record
-          </button>
-        }
+        endAtFooterLine
       >
-        <div className="flex-col gap-6">
+        <div className="flex-col gap-4 debt-log-form">
           <div className="input-group">
             <label>Person Name</label>
             <div className="flex align-center gap-3 input-field" style={{ borderColor: exactMatch ? 'var(--success)' : 'var(--border-color)' }}>
@@ -1190,6 +1192,11 @@ function AddDebtModal({ existingNames, accounts, onAdd, onClose }: {
             />
           </div>
 
+          <LinkCarveNote entry={linkedTxId && !logInLedger ? {
+            id: '__new_entry__', amount: parseFloat(amount) || 0, type, date, description: '',
+            linkedTxId, wholePurchase: linkedWhole || undefined
+          } : null} />
+
           {logInLedger && (
             <CustomPicker
               label="Account"
@@ -1223,18 +1230,28 @@ function AddDebtModal({ existingNames, accounts, onAdd, onClose }: {
             onChange={setDesc}
             pool={descriptionPool}
           />
+
+          <button
+            className="btn btn-primary w-100"
+            style={{ padding: '1rem' }}
+            disabled={!name || !((parseFloat(amount) || 0) > 0) || (logInLedger && !accountId)}
+            onClick={handleCreateRecord}
+          >
+            Create Record
+          </button>
         </div>
       </SubviewWrapper>
       <TransactionSelector
         isOpen={isLinking}
         onClose={() => setIsLinking(false)}
-        onSelect={(t, amount) => {
+        onSelect={(t, amount, wholePurchase) => {
           setAmount(amount.toString());
           setDesc(t.description || '');
           setDate(t.date);
           setAccountId(t.accountId);
           setLogInLedger(false);
           setLinkedTxId(t.id);
+          setLinkedWhole(wholePurchase);
           setIsLinking(false);
         }}
       />
@@ -1251,7 +1268,7 @@ function DebtTransactionModal({ initialTx, type, personName, currentBalance, tra
   hasLent?: boolean,
   hasBorrowed?: boolean,
   accounts: Account[],
-  onAdd: (amt: number, type: DebtTransaction['type'], txType: string, date: string, accountId: string, logInLedger: boolean, linkedTxId?: string) => void,
+  onAdd: (amt: number, type: DebtTransaction['type'], txType: string, date: string, accountId: string, logInLedger: boolean, linkedTxId?: string, wholePurchase?: boolean) => void,
   onClose: () => void
 }) {
   const { data } = useFinance();
@@ -1277,6 +1294,7 @@ function DebtTransactionModal({ initialTx, type, personName, currentBalance, tra
   const [isLinking, setIsLinking] = useState(false);
   // If a ledgerTx already exists (auto-synced), don't also show the manual link as active
   const [linkedTxId, setLinkedTxId] = useState<string | null>(ledgerTx ? null : (initialTx?.linkedTxId || null));
+  const [linkedWhole, setLinkedWhole] = useState(!!initialTx?.wholePurchase);
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
 
   const getAccountIcon = (accountId: string) => {
@@ -1300,7 +1318,7 @@ function DebtTransactionModal({ initialTx, type, personName, currentBalance, tra
     const numAmt = parseFloat(amount) || 0;
     if (numAmt <= 0) return;
 
-    onAdd(numAmt, pendingType, desc || defaultEntryWord(pendingType), date, accountId, logInLedger, linkedTxId || undefined);
+    onAdd(numAmt, pendingType, desc || defaultEntryWord(pendingType), date, accountId, logInLedger, linkedTxId || undefined, linkedWhole);
   };
 
   // Balance as of this entry's own place in the timeline, not the debt's final net — so
@@ -1526,6 +1544,13 @@ function DebtTransactionModal({ initialTx, type, personName, currentBalance, tra
               />
             </div>
 
+            {/* A row this entry is already tied to shows as "Log in Ledger" here; say what it does
+                too. A Log in Ledger mirror is outside the stats already, and the note stays quiet. */}
+            <LinkCarveNote entry={(linkedTxId || ledgerTx) ? {
+              id: initialTx?.id ?? '__new_entry__', amount: parseFloat(amount) || 0, type: pendingType, date, description: '',
+              linkedTxId: linkedTxId || ledgerTx?.id, wholePurchase: linkedTxId ? (linkedWhole || undefined) : initialTx?.wholePurchase
+            } : null} />
+
             {logInLedger && (
               <CustomPicker
                 label="Account"
@@ -1574,16 +1599,47 @@ function DebtTransactionModal({ initialTx, type, personName, currentBalance, tra
       <TransactionSelector
         isOpen={isLinking}
         onClose={() => setIsLinking(false)}
-        onSelect={(t, amount) => {
+        onSelect={(t, amount, wholePurchase) => {
           setAmount(amount.toString());
           setDesc(t.description || '');
           setDate(t.date);
           setAccountId(t.accountId);
           setLogInLedger(false);
           setLinkedTxId(t.id);
+          setLinkedWhole(wholePurchase);
           setIsLinking(false);
         }}
       />
     </>
   );
+}
+
+const ENTRY_LABEL: Record<DebtTransaction['type'], string> = {
+  lent: 'Lent', borrowed: 'Borrowed', repayment_received: 'Repayment Received', repayment_sent: 'Repayment Sent',
+};
+
+/** Under a linked entry's amount: what saving it does to the linked row's Spends or Income — see
+ *  syncDebtLedgerPassive — or why it does nothing. Silent for a row already outside the stats. */
+function LinkCarveNote({ entry }: { entry: DebtTransaction | null }) {
+  const { data } = useFinance();
+  const preview = entry && entry.amount > 0
+    ? previewDebtCarve(data.transactions, data.debts || [], data.splitEvents || [], !!data.user?.enablePassiveTransactions, entry)
+    : null;
+  if (!entry || !preview) return null;
+  const outgoing = entry.type === 'lent' || entry.type === 'repayment_sent';
+  const total = outgoing ? 'Spends' : 'Income';
+  let text: string;
+  if ('skip' in preview) {
+    if (preview.skip === 'category' || preview.skip === 'no_row') return null;
+    text = preview.skip === 'direction'
+      ? `Stays in your stats: this row is money ${outgoing ? 'coming in' : 'going out'}, and ${ENTRY_LABEL[entry.type]} is money ${outgoing ? 'going out' : 'coming in'}.`
+      : preview.skip === 'split'
+        ? 'Not left out here: a group split already leaves part of this row out of Spends.'
+        : `Turn on Passive Logs in Settings to leave this out of ${total} automatically.`;
+  } else {
+    text = preview.added >= 0.005
+      ? `${formatCurrency(preview.added)} of this row will be left out of ${preview.total}.`
+      : `Already left out of ${preview.total} by this row's Passive Log.`;
+  }
+  return <span className="text-xs text-muted" style={{ marginTop: '-0.5rem' }}>{text}</span>;
 }

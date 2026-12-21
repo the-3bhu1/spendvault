@@ -10,7 +10,7 @@ interface TransactionSelectorProps {
   /** `amount` is what was picked is worth: the full price of a part-paid purchase picked whole, the
    *  row's own amount otherwise (one of its sub logs included). Use it, not `tx.amount`, which on a
    *  whole purchase is only the primary account's share. */
-  onSelect: (tx: Transaction, amount: number) => void;
+  onSelect: (tx: Transaction, amount: number, wholePurchase: boolean) => void;
   title?: string;
   filter?: (tx: Transaction) => boolean;
 }
@@ -59,7 +59,7 @@ export const TransactionSelector: React.FC<TransactionSelectorProps> = ({
           </div>
 
           <div className="flex-1 overflow-y no-scrollbar" style={{ background: 'var(--bg-color)', overflowY: 'auto' }}>
-            <TransactionPickList filter={pickable} search={search} onPick={p => onSelect(p.tx, p.amount)} />
+            <TransactionPickList filter={pickable} search={search} onPick={p => onSelect(p.tx, p.amount, p.wholePurchase)} />
           </div>
         </div>
       </div>

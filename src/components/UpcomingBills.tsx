@@ -484,7 +484,7 @@ export default function UpcomingBills() {
             </button>
           }
         >
-          <div className="flex-col gap-6" ref={billFormRef}>
+          <div className="flex-col gap-4 debt-log-form" ref={billFormRef}>
             <div className="input-group">
               <label>Bill Name</label>
               <input

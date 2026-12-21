@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import type { Account, CashbackStatement, FinanceData, Transaction, User, SplitEvent, RecurringBill, Debt, DebtTransaction, InstantCashbackLeg } from './types';
+import { isAccountUnused } from './services/accountReferences';
+import { syncDebtLedgerPassive, carveUncarvedDebtLinks, healDebtBackLinks } from './services/debtLedgerPassive';
 import { BUILT_IN_ACCOUNT_TYPES, isGiftCardTypeAlias, isOffsetTypeAlias } from './types';
 import { readSmsWithGemini } from './services/GeminiService';
 import { applySmsReading, buildAccountRoster } from './services/smsAiFill';
@@ -168,6 +170,7 @@ function normalizeTransactionOrders(transactions: Transaction[]): Transaction[] 
 }
 const REFUNDS_CATEGORY = 'Refunds';
 const REFUNDS_CATEGORY_ADDED_KEY = 'refunds_category_added_v1';
+const DEBT_LINK_CARVE_ONCE_KEY = 'debt_link_carve_once_v1';
 const DEFAULT_CATEGORIES = ['Food', 'Shopping', 'Income', 'Salary', 'Rent', 'Fund', 'Fuel', 'Bank Charges', 'Travel', 'Bills', 'Entertainment', 'CC Payment', 'Loans', 'Lending & Borrowing', 'NCMC Travel Recharge', 'Cashback', REFUNDS_CATEGORY, 'Investments', 'Other/Miscellaneous'];
 const DEFAULT_CUSTOM_ACCOUNT_TYPES: string[] = [];
 const DEFAULT_TAGS: string[] = [];
@@ -385,6 +388,11 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
   const setTheme = (theme: 'light' | 'dark') => {
     setData(prev => ({ ...prev, theme }));
   };
+
+  // Set by the loader when it ran the one-time debt-link carve; the flag that stops it running again
+  // is only written once the carved data itself is saved (see the persist effect). Not in the loader:
+  // StrictMode runs it twice, and the second run would see the flag and drop the carve.
+  const debtCarveOncePending = useRef(false);
 
   const [data, setData] = useState<FinanceData>(() => {
     const saved = localStorage.getItem(LOCAL_STORAGE_KEY);
@@ -1073,6 +1081,18 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
 
         parsed.transactions = anchorCcSplitsOnCards(parsed.transactions || []);
 
+        // Every debt entry linked to a row is linked back from it — see healDebtBackLinks. Only adds.
+        parsed.transactions = healDebtBackLinks(parsed.transactions || [], parsed.debts || []);
+
+        // Once, on the update that made linking a debt entry carve its row: carve the links that were
+        // never carved by hand. Rows already carved are left as they are. See carveUncarvedDebtLinks.
+        if (localStorage.getItem(DEBT_LINK_CARVE_ONCE_KEY) !== '1') {
+          const carved = carveUncarvedDebtLinks(parsed.transactions || [], parsed.debts || [], parsed.splitEvents || [], !!parsed.user?.enablePassiveTransactions);
+          parsed.transactions = carved.transactions;
+          parsed.debts = carved.debts;
+          debtCarveOncePending.current = true;
+        }
+
         parsed.transactions = normalizeTransactionOrders(parsed.transactions || []);
         return parsed;
       } catch (e) {
@@ -1125,6 +1145,10 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
     const write = () => {
       const { accounts } = sealAccounts(data.accounts, sealedCvvs.current);
       localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify({ ...data, accounts }));
+      if (debtCarveOncePending.current) {
+        localStorage.setItem(DEBT_LINK_CARVE_ONCE_KEY, '1');
+        debtCarveOncePending.current = false;
+      }
     };
     const { missing } = sealAccounts(data.accounts, sealedCvvs.current);
     if (missing.length === 0) { write(); return; }
@@ -1247,16 +1271,19 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
     });
   };
 
+  // Permanent delete, for an account nothing points at (see accountReferences): no transactions, no
+  // reward or cashback naming it, no statement, bill or linked card, no SMS waiting on it. Checked
+  // again here against the latest data, and an account that has picked up a reference since the
+  // confirmation was shown is archived instead, so its history can never be orphaned to "Unknown".
   const deleteAccount = (id: string) => {
-    setData(prev => ({
-      ...prev,
-      accounts: prev.accounts.filter(a => a.id !== id)
-    }));
+    setData(prev => (isAccountUnused(prev, id, smsQueue)
+      ? { ...prev, accounts: prev.accounts.filter(a => a.id !== id) }
+      : { ...prev, accounts: prev.accounts.map(a => a.id === id ? { ...a, archived: true } : a) }));
   };
 
   // Soft-delete: hide the account everywhere but keep it in data so its past transactions still
-  // resolve a name. Restorable. This is what the "Delete account" button now does — a hard
-  // deleteAccount would orphan that history to "Unknown".
+  // resolve a name. Restorable. Deleting an account with any history does this — a hard delete would
+  // orphan that history to "Unknown".
   const archiveAccount = (id: string) => {
     setData(prev => ({
       ...prev,
@@ -2152,15 +2179,22 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
     }));
   };
 
+  // Every debt add, edit and delete lands in one of these three, so this is where a row linked to a
+  // debt entry gets the entry's share left out of Spends or Income (and put back) — see
+  // syncDebtLedgerPassive.
+  const withDebts = (prev: FinanceData, debts: Debt[]): FinanceData => {
+    const synced = syncDebtLedgerPassive(prev.transactions, prev.debts || [], debts, prev.splitEvents || [], !!prev.user?.enablePassiveTransactions);
+    // The row side of a Link Ledger link is written here too, from the same up-to-date rows, rather
+    // than by callers patching a copy of the row they captured before this carve (which would undo it).
+    return { ...prev, transactions: healDebtBackLinks(synced.transactions, synced.debts), debts: synced.debts };
+  };
+
   const addDebt = (debt: Debt) => {
-    setData(prev => ({ ...prev, debts: [...(prev.debts || []), debt] }));
+    setData(prev => withDebts(prev, [...(prev.debts || []), debt]));
   };
 
   const updateDebt = (debt: Debt) => {
-    setData(prev => ({
-      ...prev,
-      debts: (prev.debts || []).map(d => d.id === debt.id ? debt : d)
-    }));
+    setData(prev => withDebts(prev, (prev.debts || []).map(d => d.id === debt.id ? debt : d)));
   };
 
   const deleteDebt = (id: string) => {
@@ -2173,10 +2207,11 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
       // gone is unreachable from the moment it is stranded.
       const doomed = (prev.debts || []).find(d => d.id === id);
       const deadIds = new Set((doomed?.transactions || []).map(dt => dt.id));
+      // Put back what the person's entries left out of their rows first, while they can still be found.
+      const next = withDebts(prev, (prev.debts || []).filter(d => d.id !== id));
       return {
-        ...prev,
-        debts: (prev.debts || []).filter(d => d.id !== id),
-        transactions: deadIds.size === 0 ? prev.transactions : prev.transactions.map(t => {
+        ...next,
+        transactions: deadIds.size === 0 ? next.transactions : next.transactions.map(t => {
           const links = linkedIdsOf(t);
           if (!links.some(l => deadIds.has(l))) return t;
           return { ...t, linkedTransactionIds: links.filter(l => !deadIds.has(l)) };

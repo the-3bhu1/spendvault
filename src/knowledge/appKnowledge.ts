@@ -174,6 +174,14 @@ Actions (each account is a card on the Accounts tab):
 - Archiving is a soft-delete: the account is hidden from lists, pickers and balance/portfolio totals,
   but KEPT so old transactions still show its name (with a "deleted" badge) instead of "Unknown".
 - Restore an archived account: Accounts tab → the "Archived" section at the bottom of the list → Restore.
+- Permanent delete: an account NOTHING uses is deleted for good instead of archived — no transactions
+  filed under it, and none naming it as a reward source, the wallet a reward or instant cashback went
+  into, a source that paid part of a purchase, or the card a debit went through; no cashback statement,
+  Upcoming Bill or linked card using it; no SMS waiting to be confirmed for it. The trash button then
+  asks "Delete Permanently?" and names what goes with it (its opening balance, balance edits, saved
+  card details); this can't be undone, except by restoring a backup. Archived accounts that nothing uses
+  show a Delete button next to Restore in the Archived section, for the same thing. An account with any
+  history is always archived, never deleted.
 - View statement (credit cards): the "Statement" button on the card opens it here; tapping the card's
   cycle in Cards → Statements opens the same statement as a full screen in
   that tree. Either way a cycle picker switches between past and current billing cycles, and
@@ -887,6 +895,22 @@ a lone "K" would be no more use than "Me". It falls back to "Me" if no name is s
   toggle opens the separate parts — the primary account's own share and each "Paid toward:" entry —
   and tapping one of those links just that part at its own amount. The same picker is used by "Link"
   on Upcoming Bills and by "+ Add Expense" in Splits.
+- ONLY YOUR PART COUNTS: with Settings → Smart Features → Passive Logs on, linking an entry to an
+  ordinary transaction with "Link Ledger" leaves the entry's amount out of that transaction's stats
+  automatically, as a Passive Log — no carving by hand. Money going out (Lent, Repayment Sent) on a
+  spend leaves Spends: a ₹1,000 movie booking with "Lent ₹500" to a friend linked to it counts ₹500 as
+  your spend. Money coming in (Borrowed, Repayment Received) on a credit leaves Income: a friend's
+  ₹500 repayment that arrived as a bank credit filed under Income stops counting as income; on a
+  ₹1,500 credit only the linked ₹500 leaves, the rest stays income. Several entries on one
+  transaction add up (₹250 each from two friends leaves ₹500 out), never more than its amount. The
+  entry form says what will happen under the amount ("₹500 of this row will be left out of Spends").
+  Nothing is left out when the direction doesn't match (a Lent entry on money coming in), when the
+  transaction is already outside the stats (Lending & Borrowing — every "Log in Ledger" entry —
+  transfers, refunds…), or when a group split already carves it. A Passive Log you set by hand is
+  respected: if it already covers the entry nothing is added, and unlinking or deleting the entry
+  only takes back what the app added, so your own carve stays. Changing the entry's amount re-carves.
+  Links that existed before this, and had never been carved by hand, were carved once when the
+  update arrived; links you had carved yourself were left exactly as they were.
 - The entry forms' Description (Optional) suggests as you type, like Log Transaction: after 2 letters,
   up to 5 past descriptions — people's debt entries first, then the Transactions log — and the list
   scrolls itself into view. Picking one fills in the text only, not an amount or account. The default

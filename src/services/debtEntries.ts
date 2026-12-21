@@ -32,7 +32,7 @@ export interface DebtEntryDeps {
 export function addDebtWithEntry(
   deps: DebtEntryDeps,
   name: string, amount: number, type: 'lent' | 'borrowed', desc: string, date: string,
-  accountId: string, logInLedger: boolean, linkedTxId?: string,
+  accountId: string, logInLedger: boolean, linkedTxId?: string, wholePurchase?: boolean,
 ): void {
   const { debts, addDebt, updateDebt, addTransaction } = deps;
   const trimmedName = name.trim();
@@ -49,7 +49,8 @@ export function addDebtWithEntry(
     date: date || format(new Date(), 'yyyy-MM-dd'),
     description: trimmedDesc || defaultEntryWord(type),
     type,
-    linkedTxId: ledgerTxId ?? linkedTxId
+    linkedTxId: ledgerTxId ?? linkedTxId,
+    ...(!ledgerTxId && linkedTxId && wholePurchase ? { wholePurchase: true } : {})
   };
 
   /* THE LEDGER ENTRY IS WRITTEN FIRST, and the money row second. The order is load-bearing, not
@@ -101,9 +102,9 @@ export function addDebtWithEntry(
 export function addEntryToDebt(
   deps: DebtEntryDeps,
   debt: Debt, amount: number, type: DebtTransaction['type'], desc: string, date: string,
-  accountId: string, logInLedger: boolean, linkedTxId?: string,
+  accountId: string, logInLedger: boolean, linkedTxId?: string, wholePurchase?: boolean,
 ): void {
-  const { transactions, updateDebt, addTransaction, updateTransaction } = deps;
+  const { updateDebt, addTransaction } = deps;
   const txId = generateId();
   // Same both-ways linking as addDebtWithEntry — see the note there.
   const ledgerTxId = (logInLedger && accountId) ? generateId() : undefined;
@@ -113,7 +114,8 @@ export function addEntryToDebt(
     date: date || format(new Date(), 'yyyy-MM-dd'),
     description: (desc || '').trim() || defaultEntryWord(type),
     type,
-    linkedTxId: ledgerTxId ?? linkedTxId
+    linkedTxId: ledgerTxId ?? linkedTxId,
+    ...(!ledgerTxId && linkedTxId && wholePurchase ? { wholePurchase: true } : {})
   };
 
   // Committed BEFORE the money row for the reason spelled out in addDebtWithEntry: the sync inside
@@ -146,14 +148,8 @@ export function addEntryToDebt(
       linkedTransactionIds: [txId]
     };
     addTransaction(ledgerTx);
-  } else if (linkedTxId) {
-    // Link to an existing ledger transaction bidirectionally
-    const existingTx = transactions.find(t => t.id === linkedTxId);
-    if (existingTx) {
-      updateTransaction({
-        ...existingTx,
-        linkedTransactionIds: [...(existingTx.linkedTransactionIds || []), txId]
-      });
-    }
   }
+  // A Link Ledger row (linkedTxId) is linked back to the entry by updateDebt itself, which also leaves
+  // the entry's share out of the row's Spends or Income. Patching the row here, from a copy captured
+  // before that, would undo it — see withDebts in FinanceContext.
 }
