@@ -13,6 +13,7 @@ import React, { useState } from 'react';
 import { X, RotateCcw } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
 import { formatCurrency, formatBillingCycleRange } from '../utils';
+import { useBackClose } from '../hooks/useBackClose';
 
 export const StatementAdjustSheet: React.FC<{
   cycle: string;
@@ -29,6 +30,7 @@ export const StatementAdjustSheet: React.FC<{
   // Seeded from what is on screen, so the common edit — a rupee up or down — starts from the right
   // number rather than from an empty field.
   const [text, setText] = useState(String(charged));
+  useBackClose(onCancel);
   const parsed = Number(text);
   const valid = text.trim() !== '' && Number.isFinite(parsed) && parsed >= 0;
   // Saving the derived figure is not an adjustment, it is agreement — storing it would pin the cycle

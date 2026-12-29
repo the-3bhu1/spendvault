@@ -33,7 +33,7 @@ import { getAccountTypeIcon, getAccountGroupLabel, sortByAccountType } from './t
 import { generateId, formatCurrency, calculateBalance, getCurrentMonthStr, errorMessage,
   debtEntryEffect, debtEntriesChronological, debtNetBalance, debtRunningBalances } from '../utils';
 import { buildDebtShareImages } from '../services/debtImage';
-import { defaultEntryWord, addDebtWithEntry, addEntryToDebt, type DebtEntryDeps } from '../services/debtEntries';
+import { defaultEntryWord, ledgerDescriptionAfterEdit, parseDebtDescription, withoutEntryPrefix, addDebtWithEntry, addEntryToDebt, type DebtEntryDeps } from '../services/debtEntries';
 import { previewDebtCarve } from '../services/debtLedgerPassive';
 import { blobToBase64 } from '../services/shareCanvas';
 import type { Debt, DebtTransaction, Account, Transaction } from '../types';
@@ -56,19 +56,21 @@ import { CustomPicker } from './CustomPicker';
 import { TransactionSelector } from './TransactionSelector';
 import { NumericInput } from './NumericInput';
 import { SubviewWrapper } from './SubviewWrapper';
+import { useBackClose } from '../hooks/useBackClose';
 import { DescriptionField } from './DescriptionSuggestions';
 
 
 /* What the debt forms' Description suggests from: every person's entries first, newest first (they
    are what this field last held), then the Transactions log. The words a blank description becomes
-   ("Repayment", "Dad: Repayment") are left out — they're what you get by typing nothing. */
+   ("Repayment", "Dad: Repayment") are left out — they're what you get by typing nothing — and
+   "Dad: Lent movie tickets" offers just "movie tickets", since the person is already chosen here. */
 const debtDescriptionPool = (debts: Debt[], transactions: Transaction[]): string[] => {
-  const isDefault = (d: string) => /^(?:[^:]+:\s*)?(lent|borrowed|repayment)$/i.test(d.trim());
+  const isDefault = (d: string) => /^(lent|borrowed|repayment)$/i.test(d.trim());
   const entries = debts
     .flatMap(d => d.transactions)
     .sort((a, b) => b.date.localeCompare(a.date))
     .map(t => t.description);
-  return [...entries, ...transactions.map(t => t.description)].filter(d => d && !isDefault(d));
+  return [...entries, ...transactions.map(t => withoutEntryPrefix(t.description))].filter(d => d && !isDefault(d));
 };
 
 // Signed effect of one entry on the net balance: positive means they owe you.
@@ -366,6 +368,8 @@ function DebtDetail({ debt, onBack, onAddTx, onUpdateDebt, onDelete, setConfirmC
      figure it would have restated is already on the image. One page per dozen entries, however many
      that comes to; see debtImage for how an open-items share still adds up to the balance. */
   const [isShareMenuOpen, setIsShareMenuOpen] = useState(false);
+  useBackClose(() => setIsShareMenuOpen(false), isShareMenuOpen);
+  useBackClose(() => setIsEditingName(false), isEditingName);
   const openCount = debt.transactions.filter(t => !t.markedDone).length;
   const canShareOpenOnly = openCount > 0 && openCount < debt.transactions.length;
 
@@ -813,10 +817,13 @@ function DebtDetail({ debt, onBack, onAddTx, onUpdateDebt, onDelete, setConfirmC
               const isMirror = ledgerTx.category === 'Lending & Borrowing';
               updateTransaction({
                 ...ledgerTx,
-                // The amount is the same money on both sides, so a mirror follows it; the
-                // description is left alone — the two are allowed to read differently. A real
-                // transaction linked by hand keeps its own amount: the entry may be only part of it.
+                // The amount is the same money on both sides, so a mirror follows it, and its
+                // "Dad: Lent ..." description follows the entry's text. A real transaction linked
+                // by hand keeps its own amount and wording: the entry may be only part of it.
                 amount: isMirror ? amt : ledgerTx.amount,
+                description: isMirror
+                  ? ledgerDescriptionAfterEdit(ledgerTx, debt.personName, editingTx, { type, description: (desc || '').trim() })
+                  : ledgerTx.description,
                 type: isMirror
                   ? ((type === 'lent' || type === 'repayment_sent') ? 'debit' : 'credit')
                   : ledgerTx.type,
@@ -1271,6 +1278,7 @@ function DebtTransactionModal({ initialTx, type, personName, currentBalance, tra
   onAdd: (amt: number, type: DebtTransaction['type'], txType: string, date: string, accountId: string, logInLedger: boolean, linkedTxId?: string, wholePurchase?: boolean) => void,
   onClose: () => void
 }) {
+  useBackClose(onClose);
   const { data } = useFinance();
   const descriptionPool = useMemo(() => debtDescriptionPool(data.debts || [], data.transactions), [data.debts, data.transactions]);
   const ledgerTx = useMemo(() => {
@@ -1460,7 +1468,8 @@ function DebtTransactionModal({ initialTx, type, personName, currentBalance, tra
                       <span className="text-xs text-muted">{format(parseISO(ledgerTx.date), 'dd MMM yyyy')}</span>
                       <span className="text-xs text-muted">{data.accounts.find(a => a.id === ledgerTx.accountId)?.name ?? '—'}</span>
                     </div>
-                    {ledgerTx.description !== initialTx.description && (
+                    {/* Only when the wording really differs, not for the row's "Dad: Lent" part. */}
+                    {(parseDebtDescription(ledgerTx.description, ledgerTx.category, ledgerTx.type)?.description ?? ledgerTx.description) !== initialTx.description && (
                       <div className="flex align-center gap-1" style={{ marginTop: '0.4rem' }}>
                         <History size={11} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
                         <span className="text-xs text-muted" style={{ fontStyle: 'italic' }}>Debt entry: "{initialTx.description}"</span>

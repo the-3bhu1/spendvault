@@ -1,4 +1,5 @@
 import React from 'react';
+import { useBackClose } from '../hooks/useBackClose';
 
 interface ConfirmDialogProps {
   isOpen: boolean;
@@ -27,6 +28,7 @@ const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   isDanger = true,
   isAlert = false
 }) => {
+  useBackClose(isAlert ? onConfirm : onCancel, isOpen);
   if (!isOpen) return null;
 
   // With a third action the buttons stack, and Cancel sits last so the safe way out is

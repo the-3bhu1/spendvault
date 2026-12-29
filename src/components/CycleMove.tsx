@@ -13,6 +13,7 @@ import { ArrowDown, ArrowUp, RotateCcw, Undo2, X } from 'lucide-react';
 import { getCategoryIcon } from './transactionIcons';
 import { getAppliedBillingCycle, getNaturalBillingCycle, shiftBillingCycle, isNearStatementCut } from '../utils';
 import { canMoveCycle, type CyclePressHandlers } from '../hooks/useCycleMove';
+import { useBackClose } from '../hooks/useBackClose';
 import type { Transaction } from '../types';
 
 /** Rupees whole, paise smaller — the way a statement prints an amount. Used by the rows and by the
@@ -173,6 +174,7 @@ export const CycleMoveSheet: React.FC<{
   onApply: (tx: Transaction, target: string | undefined) => void;
   onCancel: () => void;
 }> = ({ tx, statementDay, selectedCycle, onApply, onCancel }) => {
+  useBackClose(onCancel);
   const natural = getNaturalBillingCycle(tx, statementDay);
   const applied = getAppliedBillingCycle(tx, statementDay);
   const selectedDate = parseISO(`${selectedCycle}-01`);

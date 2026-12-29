@@ -743,8 +743,8 @@ export default function CreditCards({ onExit, onViewStatement, onViewCardTransac
 
   useEffect(() => {
     const handleBack = (e: Event) => {
-      // Unwinds one level at a time, innermost first: statement → sub-view → tree. The move sheet is
-      // a .modal-overlay and closes itself before this fires.
+      // Unwinds one level at a time, innermost first: card → sub-view → tree. Pop-ups over the
+      // screen (the card view, the logo sheets) close before this fires — see useBackClose.
       if (inCard) {
         e.preventDefault();
         setSelectedCardId(null);
@@ -1820,8 +1820,9 @@ export default function CreditCards({ onExit, onViewStatement, onViewCardTransac
             title: card.name,
             role: 'Brand',
             url: getCardLogoUrl(card),
-            defaultUrl: getCardLogoUrl({ ...card, customLogoUrl: undefined }),
+            defaultUrl: getCardLogoUrl({ ...card, customLogoUrl: undefined, logoOff: undefined }),
             custom: card.customLogoUrl?.trim() || undefined,
+            off: !!card.logoOff && !card.customLogoUrl?.trim(),
             accountType: card.type,
           };
           if (!isCoBrandedCard(card)) return [{ ...main, role: undefined }];
@@ -1871,7 +1872,7 @@ export default function CreditCards({ onExit, onViewStatement, onViewCardTransac
           updateAccount(
             slotKey === 'issuer' ? { ...card, customIssuerLogoUrl: value }
               : slotKey === 'wordmark' ? { ...card, customWordmarkUrl: value, wordmarkOff: undefined }
-                : { ...card, customLogoUrl: value },
+                : { ...card, customLogoUrl: value, logoOff: undefined },
           );
           notifyLogosUpdated();
         };
@@ -1896,6 +1897,11 @@ export default function CreditCards({ onExit, onViewStatement, onViewCardTransac
                 onCustom={slot => { setLogoSheetSlotKey(slot.key); setEditingLogo({ cardId: sheetCard.id, slot }); }}
                 onReset={slot => { saveLogo(sheetCard.id, slot.key, undefined); setLogoSheetCardId(null); setLogoSheetSlotKey(undefined); }}
                 onRoundLogo={() => { showRoundLogoOnBack(sheetCard.id); setLogoSheetCardId(null); setLogoSheetSlotKey(undefined); }}
+                onInitials={() => {
+                  updateAccount({ ...sheetCard, customLogoUrl: undefined, logoOff: true });
+                  notifyLogosUpdated();
+                  setLogoSheetCardId(null); setLogoSheetSlotKey(undefined);
+                }}
               />
             )}
             {viewingLogo && (

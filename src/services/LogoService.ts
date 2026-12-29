@@ -343,6 +343,30 @@ const LIQUID_AMBIGUOUS_TOKENS = new Set([
   'husband', 'mom', 'dad', 'parents', 'house', 'rent', 'trip', 'holiday', 'vacation',
 ]);
 
+// Words that name a KIND of holding, not who holds it. An account named only with these
+// ("Investment", "Emergency Fund", "FD") has no brand in it to look up, and every lookup tier
+// answers one anyway: logo.dev lists a company whose name is literally "Investment"
+// (rjinvestmentmanagement.com), so its exact-name check passed and an "Investment" account wore
+// Raymond James's logo. Such a name stops at the registry and is otherwise shown as initials.
+const GENERIC_HOLDING_TOKENS = new Set([
+  'investment', 'investments', 'invest', 'fund', 'funds', 'portfolio', 'deposit', 'deposits',
+  'fd', 'fds', 'rd', 'fixed', 'recurring', 'trading', 'demat', 'broker', 'brokerage', 'chit',
+  'ppf', 'nps', 'pension', 'retirement', 'insurance', 'loan', 'loans', 'emi', 'sip', 'stock',
+  'stocks', 'share', 'shares', 'equity', 'mutual', 'bond', 'bonds', 'crypto', 'corpus',
+  'reserve', 'goal', 'goals',
+]);
+
+/** True when a name is made only of describing words and at least one of them names a kind of
+ *  holding ("Investment", "Emergency Fund", "Main Investments"). The second condition keeps names
+ *  like "Metro" on their existing path: the ambiguous words alone are still left to Gemini, which
+ *  can tell a metro card's operator from a guess. */
+function isGenericHoldingName(name: string): boolean {
+  const words = brandQueryOf(name).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  return words.length > 0
+    && words.some(w => GENERIC_HOLDING_TOKENS.has(w))
+    && words.every(w => GENERIC_HOLDING_TOKENS.has(w) || LIQUID_AMBIGUOUS_TOKENS.has(w));
+}
+
 /** Best-effort domain for an unlisted brand, or null when guessing would be reckless.
  *  Deliberately conservative: it only fires when exactly ONE distinctive token survives the noise
  *  strip. Multi-word leftovers ("Big Basket Wallet") are left to Gemini, which can actually look
@@ -417,7 +441,11 @@ function baseTicker(symbol: string): string {
   return symbol.split('.')[0].replace(/[-&]/g, '_').toUpperCase();
 }
 
-type AccountLike = { type: string; name: string; marketSymbol?: string; customLogoUrl?: string };
+type AccountLike = { type: string; name: string; marketSymbol?: string; customLogoUrl?: string; logoOff?: boolean };
+
+/** The user chose initials over the found logo (see Account.logoOff). A custom logo still wins:
+ *  setting one is a later, more specific choice, and the sheet clears the flag when it saves one. */
+const logoTurnedOff = (account: AccountLike) => !!account.logoOff && !account.customLogoUrl?.trim();
 
 // --- AI-resolved domain cache ---------------------------------------------------------
 // Domains resolved by Gemini for holdings AND liquid accounts the static registries miss. Cached
@@ -864,11 +892,14 @@ export function getMFLogoUrl(accountName: string): string | null {
  *  Used only by the Wealth → Assets screen's liquid rows; the Accounts tab keeps its own avatars. */
 export function getLiquidLogoUrl(account: AccountLike): string | null {
   if (account.customLogoUrl?.trim()) return logoFromDomain(account.customLogoUrl.trim());
+  if (logoTurnedOff(account)) return null;
 
   const registry = resolveLiquidDomain(account.name);
   if (registry) return logoFromDomain(registry);
 
   if (account.type === 'cash' || account.type === 'offset') return null;
+  // Checked before the cache too, so an answer cached before this rule existed stops showing.
+  if (isGenericHoldingName(account.name)) return null;
 
   const aiDomain = domainCache[liquidAiKey(account.name)];
   if (aiDomain) return logoFromDomain(aiDomain);
@@ -893,6 +924,7 @@ export function getLiquidLogoUrl(account: AccountLike): string | null {
  * (Jupiter, not CSB) — that is the mark printed on the plastic and the one on its detail hero.
  */
 export function getCardLogoUrl(account: AccountLike & { cardDetails?: { issuer?: BrandKey } }): string | null {
+  if (logoTurnedOff(account)) return null;
   const custom = account.customLogoUrl?.trim();
   const coBrandDomain = getCardCoBrandDomain(account);
   const fromBrandApi = coBrandDomain && (!custom || custom.toLowerCase() === coBrandDomain)
@@ -928,8 +960,10 @@ export function getCardLogoUrl(account: AccountLike & { cardDetails?: { issuer?:
  *  case, so adding a key later still triggers a fresh lookup. */
 export async function ensureLiquidLogo(account: AccountLike): Promise<void> {
   if (account.customLogoUrl?.trim()) return; // custom override set by user
+  if (logoTurnedOff(account)) return; // the user chose initials
   if (account.type === 'cash' || account.type === 'offset') return; // neither has a brand to resolve
   if (resolveLiquidDomain(account.name)) return; // already covered deterministically
+  if (isGenericHoldingName(account.name)) return; // no brand in the name to look up
 
   const key = liquidAiKey(account.name);
   if (key in domainCache || inFlight.has(key)) return;
@@ -970,6 +1004,7 @@ export async function ensureLiquidLogo(account: AccountLike): Promise<void> {
  *  (stocks) logo.dev ticker guess. */
 export function getAssetLogoUrl(account: AccountLike): string | null {
   if (account.customLogoUrl?.trim()) return logoFromDomain(account.customLogoUrl.trim());
+  if (logoTurnedOff(account)) return null;
 
   if (account.type !== 'mutual_funds' && account.type !== 'stocks') return null;
 
@@ -986,6 +1021,7 @@ export function getAssetLogoUrl(account: AccountLike): string | null {
  *  once, cache it, and emit LOGOS_UPDATED_EVENT so listeners re-render with the real logo. */
 export async function ensureAssetLogo(account: AccountLike): Promise<void> {
   if (account.customLogoUrl?.trim()) return; // custom override set by user
+  if (logoTurnedOff(account)) return; // the user chose initials
   if (account.type !== 'mutual_funds' && account.type !== 'stocks') return;
 
   const registry = account.type === 'mutual_funds' ? resolveAmcDomain(account.name) : (account.marketSymbol ? STOCK_REGISTRY[baseTicker(account.marketSymbol)] : null);

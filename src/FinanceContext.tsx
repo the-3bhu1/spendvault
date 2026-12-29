@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useMemo, useRef,
 import type { Account, CashbackStatement, FinanceData, Transaction, User, SplitEvent, RecurringBill, Debt, DebtTransaction, InstantCashbackLeg } from './types';
 import { isAccountUnused } from './services/accountReferences';
 import { syncDebtLedgerPassive, carveUncarvedDebtLinks, healDebtBackLinks } from './services/debtLedgerPassive';
+import { parseDebtDescription } from './services/debtEntries';
 import { BUILT_IN_ACCOUNT_TYPES, isGiftCardTypeAlias, isOffsetTypeAlias } from './types';
 import { readSmsWithGemini } from './services/GeminiService';
 import { applySmsReading, buildAccountRoster } from './services/smsAiFill';
@@ -1298,26 +1299,6 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
     }));
   };
 
-  const parseDebtDescription = (description: string, category: string, type: 'credit' | 'debit') => {
-    if (category?.toLowerCase() !== 'lending & borrowing') return null;
-    const colonIndex = description.indexOf(':');
-    if (colonIndex === -1) return null;
-    
-    const personName = description.substring(0, colonIndex).trim();
-    const actionPart = description.substring(colonIndex + 1).trim();
-    const actionLower = actionPart.toLowerCase();
-    
-    if (actionLower === 'lent') {
-      return { personName, action: 'Lent', type: 'lent' as const };
-    } else if (actionLower === 'borrowed') {
-      return { personName, action: 'Borrowed', type: 'borrowed' as const };
-    } else if (actionLower.startsWith('repayment')) {
-      const debtTxType = type === 'debit' ? 'repayment_sent' : 'repayment_received';
-      return { personName, action: 'Repayment', type: debtTxType as 'repayment_sent' | 'repayment_received' };
-    }
-    return null;
-  };
-
   const calcDebtBalance = (txs: DebtTransaction[]) => {
     return txs.reduce((sum, t) => {
       if (t.type === 'lent' || t.type === 'repayment_sent') {
@@ -1374,7 +1355,7 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
         id: debtTxId,
         amount: updatedTx.amount,
         date: updatedTx.date,
-        description: newMatch.action,
+        description: newMatch.description,
         type: newMatch.type,
         linkedTxId: updatedTx.id
       };
@@ -1426,11 +1407,16 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
       if (linkedDebtTxId) {
         const oldPersonIndex = updatedDebts.findIndex(d => d.transactions.some(dt => dt.id === linkedDebtTxId));
         
+        // The entry's description follows the row only when that part of the row was edited. Both may
+        // be worded separately, so changing just the row's amount must not reset the entry's text.
+        const storedEntry = updatedDebts[oldPersonIndex]?.transactions.find(dt => dt.id === linkedDebtTxId);
         const updatedDebtTx: DebtTransaction = {
           id: linkedDebtTxId,
           amount: updatedTx.amount,
           date: updatedTx.date,
-          description: newMatch.action,
+          description: storedEntry && oldMatch.description === newMatch.description
+            ? storedEntry.description
+            : newMatch.description,
           type: newMatch.type,
           linkedTxId: updatedTx.id
         };

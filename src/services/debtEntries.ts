@@ -11,12 +11,62 @@ import type { Debt, DebtTransaction, Transaction } from '../types';
 export const defaultEntryWord = (type: DebtTransaction['type']) =>
   type === 'lent' ? 'Lent' : type === 'borrowed' ? 'Borrowed' : 'Repayment';
 
-/* The ledger row's description. Only a debt entry left on its default word ("Lent", "Borrowed",
-   "Repayment") is prefixed with the person — "Dad: Repayment" — since the bare word says nothing
-   in the Transactions list about who it was with. Text the user wrote is theirs and lands on the
-   row exactly as typed: prefixing it too made the row and its debt entry read differently. */
-export const ledgerDescriptionFor = (personName: string, entry: DebtTransaction) =>
-  entry.description === defaultEntryWord(entry.type) ? `${personName}: ${entry.description}` : entry.description;
+/* The ledger row's description: "Dad: Lent movie tickets", or "Dad: Lent" for an entry left on its
+   default word. The person and the kind are on the row because the Transactions list shows nothing
+   else about who the money was with; the entry itself keeps only "movie tickets". It is the format
+   parseDebtDescription reads, so editing the row's text there updates the entry. */
+export const ledgerDescriptionFor = (personName: string, entry: Pick<DebtTransaction, 'type' | 'description'>) => {
+  const word = defaultEntryWord(entry.type);
+  const own = entry.description.trim();
+  return `${personName}: ${word}${own && own.toLowerCase() !== word.toLowerCase() ? ` ${own}` : ''}`;
+};
+
+/* "<Person>: Lent/Borrowed/Repayment <anything>". The word has to be whole ("Dad: Lentils" is not a
+   loan), and a separator typed after it (space, dash, colon, comma) is not part of the text. */
+const LEDGER_ENTRY_FORMAT = /^([^:]+):\s*(lent|borrowed|repayments?)\b[\s:,\u2013\u2014-]*(.*)$/is;
+
+export interface ParsedDebtDescription {
+  personName: string;
+  type: DebtTransaction['type'];
+  /** What was written after the word, or the word itself when nothing was. */
+  description: string;
+}
+
+/** Reads the person, the kind of entry and the entry's own description out of a Lending & Borrowing
+ *  row's description. Null for any other category or format. A repayment's direction is not in the
+ *  words: money going out is one you sent, money coming in one you received. */
+export const parseDebtDescription = (
+  description: string, category: string, txType: Transaction['type'],
+): ParsedDebtDescription | null => {
+  if (category?.toLowerCase() !== 'lending & borrowing') return null;
+  const match = LEDGER_ENTRY_FORMAT.exec(description.trim());
+  const personName = match?.[1].trim();
+  if (!match || !personName) return null;
+  const word = match[2].toLowerCase();
+  const type = word === 'lent' ? 'lent'
+    : word === 'borrowed' ? 'borrowed'
+    : txType === 'debit' ? 'repayment_sent' : 'repayment_received';
+  const own = match[3].trim();
+  // "Repayment sent" / "Repayment received" only repeats the direction.
+  const isOwnText = own && !(type.startsWith('repayment') && /^(sent|received)$/i.test(own));
+  return { personName, type, description: isOwnText ? own : defaultEntryWord(type) };
+};
+
+/** The row's description after its entry was edited. It follows a change to the entry's text or kind,
+ *  but only on a row already in the "<Person>: Lent" format: rows written before entries' own text was
+ *  put in that format, or worded by hand, keep their wording. */
+export const ledgerDescriptionAfterEdit = (
+  row: Pick<Transaction, 'description' | 'category' | 'type'>, personName: string,
+  before: Pick<DebtTransaction, 'type' | 'description'>, after: Pick<DebtTransaction, 'type' | 'description'>,
+) =>
+  (before.type !== after.type || before.description !== after.description)
+    && parseDebtDescription(row.description, row.category, row.type)
+    ? ledgerDescriptionFor(personName, after)
+    : row.description;
+
+/** A row's description without its "<Person>: Lent" part; '' when there was nothing else. */
+export const withoutEntryPrefix = (description: string) =>
+  LEDGER_ENTRY_FORMAT.exec(description.trim())?.[3].trim() ?? description;
 
 /** What the writers need from FinanceContext, plus the state they read. */
 export interface DebtEntryDeps {

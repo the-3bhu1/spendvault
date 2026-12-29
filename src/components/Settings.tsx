@@ -112,6 +112,7 @@ const backupActionIconStyle = {
 };
 
 import { SubviewWrapper } from './SubviewWrapper.tsx';
+import { useBackClose } from '../hooks/useBackClose';
 import { hasLogoDevToken, setLogoDevToken, getCardCoBrandDomain, LOGOS_UPDATED_EVENT } from '../services/LogoService';
 import { setLogoDevSecret, hasLogoDevSecret, brandAssetTargets, ensureBrandAssetsFor, getCachedBrandmark, getCachedBrandLogo, getLastBrandmarkStatus, type BrandmarkStatus } from '../services/BrandmarkService';
 
@@ -210,6 +211,9 @@ export default function Settings() {
   const [isDragging, setIsDragging] = useState(false);
   const [isActionSheetOpen, setIsActionSheetOpen] = useState(false);
   const [isViewModeOpen, setIsViewModeOpen] = useState(false);
+  useBackClose(() => setIsCropperOpen(false), isCropperOpen && !!tempImage);
+  useBackClose(() => setIsActionSheetOpen(false), isActionSheetOpen);
+  useBackClose(() => setIsViewModeOpen(false), isViewModeOpen && !!data.user?.profileImage);
   const [imgIsLandscape, setImgIsLandscape] = useState(false);
 
   const [confirmConfig, setConfirmConfig] = useState<{

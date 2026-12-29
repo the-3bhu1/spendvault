@@ -19,6 +19,7 @@ import { giftCardPurchasePrefill, giftCardPurchaseLogged } from '../services/Gif
 import { getAccountEmoji } from './transactionIcons';
 import { NumericInput } from './NumericInput';
 import ConfirmDialog from './ConfirmDialog';
+import { useBackClose } from '../hooks/useBackClose';
 import type { Account, AccountType, Transaction, CardDetails, CardFees, CardNetwork, BrandKey, IssuerMark, RoundingRule, EPFContributionBasis, EPFSalaryRevision } from '../types';
 import { notifyLogosUpdated } from '../services/LogoService';
 import { CardBrandLogo, CardIssuerMark, brandLabel, BRAND_INK } from './CardBrandLogo';
@@ -217,31 +218,7 @@ export default function Accounts({ onViewStatement, reveal, onLogTransaction }: 
     setTimeout(() => setFailedSymbols(prev => { const s = new Set(prev); s.delete(sym); return s; }), 3000);
   };
 
-  useEffect(() => {
-    const handleGlobalBack = (e: Event) => {
-      if (viewingCard) {
-        setViewingCard(null);
-        e.preventDefault();
-      } else if (linkConfirm) {
-        setLinkConfirm(null);
-        e.preventDefault();
-      } else if (cardPromptBank) {
-        setCardPromptBank(null);
-        e.preventDefault();
-      } else if (gcPurchasePrompt) {
-        setGcPurchasePrompt(null);
-        e.preventDefault();
-      } else if (isModalOpen) {
-        setIsModalOpen(false);
-        e.preventDefault();
-      } else if (deleteConfirmId) {
-        setDeleteConfirmId(null);
-        e.preventDefault();
-      }
-    };
-    window.addEventListener('appBackButton', handleGlobalBack);
-    return () => window.removeEventListener('appBackButton', handleGlobalBack);
-  }, [viewingCard, isModalOpen, deleteConfirmId, linkConfirm, cardPromptBank, gcPurchasePrompt]);
+  useBackClose(() => setIsModalOpen(false), isModalOpen);
 
   useEffect(() => {
     if (!gcPurchaseSaved) return;
@@ -1260,6 +1237,8 @@ export default function Accounts({ onViewStatement, reveal, onLogTransaction }: 
       customIssuerLogoUrl: originalCard?.customIssuerLogoUrl,
       customWordmarkUrl: originalCard?.customWordmarkUrl,
       wordmarkOff: originalCard?.wordmarkOff,
+      // Set from the logo sheet, never from this form, so an edit carries it like the two above.
+      logoOff: originalCard?.logoOff,
       defaultCashbackRate: ((newAccount.type === 'credit_card' && newAccount.isCashbackEnabled) || (newAccount.type === 'debit_card' && newAccount.isCashbackEnabled)) ? newAccount.defaultCashbackRate : undefined,
       cashbackRates: ((newAccount.type === 'credit_card' && newAccount.isCashbackEnabled) || (newAccount.type === 'debit_card' && newAccount.isCashbackEnabled)) ? newAccount.cashbackRates : undefined,
       roundOffCashback: ((newAccount.type === 'credit_card' && newAccount.isCashbackEnabled) || (newAccount.type === 'debit_card' && newAccount.isCashbackEnabled)) ? newAccount.roundOffCashback : undefined,

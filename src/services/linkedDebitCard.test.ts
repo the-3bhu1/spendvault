@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { calculateBalance, linkedBankOf, routeCardSpend, routeCardSpends, spendingAccountIdOf, cardMovableTransactions } from '../utils';
+import { calculateBalance, debitCardMonthSpend, linkedBankOf, routeCardSpend, routeCardSpends, spendingAccountIdOf, cardMovableTransactions } from '../utils';
 import { buildRewardRows } from './RewardsService';
 import { minifyPayload, expandPayload } from './backupCodec';
 import type { Account, Transaction } from '../types';
@@ -77,6 +77,19 @@ describe('linked debit cards', () => {
     expect(rows.load?.expected).toBe(33.6);
     expect(rows.ncmc?.expected).toBe(2);
     expect(rows.bankxfer).toBeUndefined();
+  });
+
+  it('pays a credit card bill out of the bank without calling it card spending', () => {
+    const txs = routeCardSpends([
+      tx({}),
+      tx({ id: 'bill', category: 'CC Payment', amount: 4000 }),
+      tx({ id: 'prepaidBill', accountId: 'prepaid', category: 'CC Payment', amount: 200 }),
+    ], accounts);
+    expect(txs[1]).toMatchObject({ accountId: 'bank', paidViaCardId: 'card' });
+    expect(calculateBalance(bank, txs, '2026-10')).toBe(5700);
+    expect(calculateBalance(standalone, txs, '2026-10')).toBe(300);
+    expect(debitCardMonthSpend(card, txs, accounts, '2026-10')).toBe(300);
+    expect(debitCardMonthSpend(standalone, txs, accounts, '2026-10')).toBe(0);
   });
 
   it('survives a backup round trip', () => {

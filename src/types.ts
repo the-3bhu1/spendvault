@@ -189,6 +189,10 @@ export interface Account {
   customIssuerLogoUrl?: string;
   customWordmarkUrl?: string;
   wordmarkOff?: boolean;
+  /** Show initials instead of the logo found from the name: set from the logo sheet when the
+   *  lookup lands on the wrong company (a generic name like "Investment" matched a real firm).
+   *  `customLogoUrl` still wins, and saving one clears this. */
+  logoOff?: boolean;
 
   // Specific to credit_card
   statementDay?: number;

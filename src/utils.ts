@@ -1152,7 +1152,8 @@ const DEBIT_CARD_NON_SPEND = new Set(['transfer', 'cc payment', 'ncmc travel rec
  * What a debit card spent in one month ('YYYY-MM').
  *
  * A LINKED card holds no money: its purchases sit on the bank, tagged paidViaCardId, so the figure is
- * those, net of refunds — what the Accounts row has always shown as "VIA CARD". A STANDALONE card
+ * those, net of refunds — what the Accounts row has always shown as "VIA CARD". A credit card bill
+ * paid with it is left out: those purchases were already counted on the credit card. A STANDALONE card
  * (TIDE) is its own account, so it is its own debits, NCMC travel-wallet rides included; top-ups and
  * recharges between its wallets are the card moving money, and its credits are those top-ups and
  * cashback rather than refunds, so they are not netted off.
@@ -1160,7 +1161,8 @@ const DEBIT_CARD_NON_SPEND = new Set(['transfer', 'cc payment', 'ncmc travel rec
 export const debitCardMonthSpend = (card: Account, transactions: Transaction[], accounts: Account[], month: string) => {
   if (linkedBankOf(card, accounts)) {
     return transactions
-      .filter(t => t.paidViaCardId === card.id && t.date.startsWith(month) && affectsRupeeBalance(t))
+      .filter(t => t.paidViaCardId === card.id && t.date.startsWith(month) && affectsRupeeBalance(t)
+        && (t.category || '').toLowerCase() !== 'cc payment')
       .reduce((sum, t) => t.type === 'debit' ? sum + t.amount : sum - t.amount, 0);
   }
   return transactions
@@ -1665,7 +1667,7 @@ export const getCardGradients = (themeIndex: number, network?: CardNetwork, card
   return themes[index];
 };
 
-export const APP_VERSION = 'v2.3.7';
+export const APP_VERSION = 'v2.3.8';
 
 // Where support mail and Ask Vault answer reports go.
 export const SUPPORT_EMAIL = 'tribhuvankomarla@gmail.com';

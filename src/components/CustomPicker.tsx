@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, Check, Search, X } from 'lucide-react';
+import { useBackClose } from '../hooks/useBackClose';
 
 export interface PickerOption {
   id: string;
@@ -53,6 +54,7 @@ export function CustomPicker({
   searchPlaceholder = "Search options..."
 }: CustomPickerProps) {
   const [isOpen, setIsOpen] = useState(false);
+  useBackClose(() => setIsOpen(false), isOpen);
   const [searchQuery, setSearchQuery] = useState('');
   const valueArray = isMulti ? (Array.isArray(value) ? value : (value ? [value] : [])) : [value];
   const selectedOptions = options.filter(o => valueArray.includes(o.id));

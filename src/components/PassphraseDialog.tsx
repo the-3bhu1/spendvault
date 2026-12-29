@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MIN_PASSPHRASE_LENGTH } from '../services/backupCrypto';
+import { useBackClose } from '../hooks/useBackClose';
 
 export interface PassphraseRequest {
   mode: 'create' | 'enter';
@@ -17,6 +18,8 @@ export default function PassphraseDialog({ request, onDone }: { request: Passphr
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const creating = request.mode === 'create';
+  // While it encrypts or decrypts, Back does nothing, like the disabled Cancel.
+  useBackClose(() => { if (!busy) onDone(false); });
 
   const submit = async () => {
     if (busy) return;

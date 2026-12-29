@@ -2458,17 +2458,19 @@ export function Wealth({ onExit, onViewAccountTransactions }: {
             key: 'main',
             title: account.name,
             url: resolve(account),
-            defaultUrl: resolve({ ...account, customLogoUrl: undefined }),
+            defaultUrl: resolve({ ...account, customLogoUrl: undefined, logoOff: undefined }),
             custom: account.customLogoUrl?.trim() || undefined,
+            off: !!account.logoOff && !account.customLogoUrl?.trim(),
             accountType: account.type,
             metal: account.type === 'commodity' ? (account.commodityMetal === 'silver' ? 'silver' : 'gold') : undefined,
             isEpf: account.type === 'epf',
           };
         };
-        const saveLogo = (accountId: string, value: string | undefined) => {
+        // A custom logo and Reset both end "initials instead"; only the sheet's Use Initials sets it.
+        const saveLogo = (accountId: string, value: string | undefined, logoOff?: true) => {
           const canonical = data.accounts.find(a => a.id === accountId);
           if (!canonical) return;
-          const updated: Account = { ...canonical, customLogoUrl: value };
+          const updated: Account = { ...canonical, customLogoUrl: value, logoOff };
           updateAccount(updated);
           if (selectedAsset && selectedAsset.id === canonical.id) setSelectedAsset(updated);
           notifyLogosUpdated();
@@ -2485,6 +2487,7 @@ export function Wealth({ onExit, onViewAccountTransactions }: {
                 onView={slot => setViewingLogo(slot)}
                 onCustom={slot => setEditingLogo({ accountId: sheetAccount.id, slot })}
                 onReset={() => { saveLogo(sheetAccount.id, undefined); setLogoSheetAccountId(null); }}
+                onInitials={() => { saveLogo(sheetAccount.id, undefined, true); setLogoSheetAccountId(null); }}
               />
             )}
             {viewingLogo && (

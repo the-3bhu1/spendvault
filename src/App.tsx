@@ -13,6 +13,7 @@ import BillAlertBanner from './components/BillAlertBanner';
 import GiftCardExpiryBanner from './components/GiftCardExpiryBanner';
 import { UpdatePrompt } from './components/UpdatePrompt';
 import { useSoftKeyboardOpen } from './useSoftKeyboardOpen';
+import { closeTopPopup, useBackClose } from './hooks/useBackClose';
 import type { Account } from './types';
 import SmsReader from './services/SmsService';
 import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
@@ -249,22 +250,15 @@ function App() {
   const [backPressCount, setBackPressCount] = useState(0);
   const [showExitToast, setShowExitToast] = useState(false);
 
+  useBackClose(() => setSelectedAccountForStatement(null), !!selectedAccountForStatement);
+  useBackClose(() => setIsHubOpen(false), isHubOpen);
+  useBackClose(() => setIsAskVaultOpen(false), isAskVaultOpen);
+
   useEffect(() => {
     const handleBackButton = () => {
-      if (isAskVaultOpen) {
-        setIsAskVaultOpen(false);
-        return;
-      }
-      if (isHubOpen) {
-        setIsHubOpen(false);
-        return;
-      }
-      if (selectedAccountForStatement) {
-        setSelectedAccountForStatement(null);
-        return;
-      }
+      if (closeTopPopup()) return;
 
-      // Check if any component handled the back button
+      // Then the screen: one with sub-views steps back out of its own.
       const backEvent = new CustomEvent('appBackButton', { cancelable: true });
       window.dispatchEvent(backEvent);
 
@@ -295,7 +289,7 @@ function App() {
     return () => {
       listener.then((l: PluginListenerHandle) => l.remove());
     };
-  }, [isAskVaultOpen, isHubOpen, selectedAccountForStatement, activeTab, backPressCount]);
+  }, [activeTab, backPressCount]);
 
   useEffect(() => {
     const handleVisibilityChange = () => {

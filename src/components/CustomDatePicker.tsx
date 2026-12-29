@@ -18,6 +18,7 @@ import {
   getMonth
 } from 'date-fns';
 import { ChevronLeft, ChevronRight, ChevronDown, X } from 'lucide-react';
+import { useBackClose } from '../hooks/useBackClose';
 
 interface CustomDatePickerProps {
   value: string; // yyyy-MM-dd
@@ -43,6 +44,7 @@ const DatePickerPanel: React.FC<Omit<CustomDatePickerProps, 'isOpen'>> = ({
 }) => {
   const selectedDate = useMemo(() => value ? parseISO(value) : new Date(), [value]);
   const [viewDate, setViewDate] = useState(selectedDate);
+  useBackClose(onClose);
   const [viewMode, setViewMode] = useState<ViewMode>('calendar');
   
   const [yearPageOffset, setYearPageOffset] = useState(0);
