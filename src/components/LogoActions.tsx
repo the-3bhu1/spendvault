@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Eye, Camera, Circle, Trash2, X } from 'lucide-react';
+import { Eye, Camera, Circle, CaseUpper, Trash2, X } from 'lucide-react';
 import { LogoAvatar, type LogoStatus } from './LogoAvatar';
 import { logoFromDomain } from '../services/LogoService';
 import { isImageLink } from '../services/BrandmarkService';
 import { useLongPress } from '../hooks/useLongPress';
+import { useBackClose } from '../hooks/useBackClose';
 
 /* The logo interactions a detail screen offers on its hero mark: tap (or long-press) the mark, and
    a sheet offers to view it full-screen, set a custom one, or go back to the default. Built for the
@@ -23,6 +24,8 @@ export interface LogoSlot {
   defaultUrl: string | null;
   /** The saved override, if any — what the custom box opens with, and whether Reset is offered. */
   custom?: string;
+  /** Initials chosen over the found logo (Account.logoOff) — Reset is offered to bring it back. */
+  off?: boolean;
   accountType?: string;
   /** Passed through to LogoAvatar — a gold/silver holding's coin and EPF's mark are drawn, not fetched. */
   metal?: 'gold' | 'silver';
@@ -85,7 +88,7 @@ export function LogoTapTarget({ onTrigger, children }: { onTrigger: () => void; 
   );
 }
 
-export function LogoActionSheet({ slots, initialKey, onView, onCustom, onReset, onRoundLogo, onClose }: {
+export function LogoActionSheet({ slots, initialKey, onView, onCustom, onReset, onRoundLogo, onInitials, onClose }: {
   slots: LogoSlot[];
   /** Which logo starts selected — the one last acted on, when the sheet comes back from the viewer
    *  or the custom-logo editor. The first slot (the brand) otherwise. */
@@ -94,6 +97,10 @@ export function LogoActionSheet({ slots, initialKey, onView, onCustom, onReset, 
   onCustom: (slot: LogoSlot) => void;
   onReset: (slot: LogoSlot) => void;
   onRoundLogo?: (slot: LogoSlot) => void;
+  /** Drop the found logo for initials. Offered only on the MAIN slot (Account.logoOff is the
+   *  account's own mark; a co-brand's bank logo has no such switch) while it shows a found logo — a
+   *  custom one is removed with Reset instead, which this would otherwise duplicate. */
+  onInitials?: (slot: LogoSlot) => void;
   onClose: () => void;
 }) {
   /* TWO LOGOS: PICK ONE, THEN ACT ON IT. A co-branded card's two marks sit side by side at the top as
@@ -104,6 +111,7 @@ export function LogoActionSheet({ slots, initialKey, onView, onCustom, onReset, 
   const [selectedKey, setSelectedKey] = useState(initialKey ?? slots[0]?.key);
   const selected = slots.find(s => s.key === selectedKey) ?? slots[0];
   const several = slots.length > 1;
+  useBackClose(onClose);
   const noSelect = { userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none' } as const;
   if (!selected) return null;
   const noun = selected.wordmark ? 'Wordmark' : 'Logo';
@@ -148,7 +156,7 @@ export function LogoActionSheet({ slots, initialKey, onView, onCustom, onReset, 
                     </span>
                     {slot.role && (
                       <span className="text-mono uppercase" style={{ fontSize: '0.6rem', letterSpacing: '1px', color: on ? 'var(--accent)' : 'var(--text-muted)' }}>
-                        {slot.role}{slot.custom ? ' · custom' : slot.wordmark?.off ? ' · off' : ''}
+                        {slot.role}{slot.custom ? ' · custom' : (slot.wordmark?.off || slot.off) ? ' · off' : ''}
                       </span>
                     )}
                   </button>
@@ -179,7 +187,16 @@ export function LogoActionSheet({ slots, initialKey, onView, onCustom, onReset, 
               <Circle size={20} /> <span>Use Round Logo Instead</span>
             </button>
           )}
-          {(selected.custom || selected.wordmark?.off) && (
+          {selected.key === 'main' && onInitials && !selected.custom && !selected.off && !!selected.url && (
+            <button
+              className="btn btn-secondary w-100 flex-row align-center gap-3"
+              style={{ justifyContent: 'flex-start', padding: '1rem' }}
+              onClick={() => onInitials(selected)}
+            >
+              <CaseUpper size={20} /> <span>Use Initials Instead</span>
+            </button>
+          )}
+          {(selected.custom || selected.off || selected.wordmark?.off) && (
             <button
               className="btn btn-secondary w-100 flex-row align-center gap-3 text-danger"
               style={{ justifyContent: 'flex-start', padding: '1rem' }}
@@ -198,6 +215,7 @@ export function LogoActionSheet({ slots, initialKey, onView, onCustom, onReset, 
 }
 
 export function LogoViewer({ name, url, accountType, metal, isEpf, wordmark, onClose }: { name: string; url: string | null; accountType?: string; metal?: 'gold' | 'silver'; isEpf?: boolean; wordmark?: LogoSlot['wordmark']; onClose: () => void }) {
+  useBackClose(onClose);
   return (
     <div className="modal-overlay" style={{ background: '#000' }} onClick={onClose}>
       <button
@@ -239,6 +257,7 @@ export function CustomLogoModal({ slot, heading, onSave, onClose }: {
   onSave: (value: string | undefined) => void;
   onClose: () => void;
 }) {
+  useBackClose(onClose);
   const [input, setInput] = useState(slot.custom || '');
   // Previewed once typing pauses, as on Wealth: otherwise every keystroke of a domain fires a lookup.
   const [preview, setPreview] = useState(slot.custom?.trim() || '');

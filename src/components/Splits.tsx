@@ -13,6 +13,7 @@ import { scrollToFirstError } from '../utils/formErrors';
 import { buildSplitShareImages } from '../services/splitImage';
 import { blobToBase64 } from '../services/shareCanvas';
 import { SubviewWrapper } from './SubviewWrapper.tsx';
+import { useBackClose } from '../hooks/useBackClose';
 
 export default function Splits() {
   const { data, addSplitEvent, updateSplitEvent, deleteSplitEvent } = useFinance();
@@ -38,6 +39,9 @@ export default function Splits() {
     : [];
 
   const selectedEvent = data.splitEvents?.find(e => e.id === selectedEventId);
+
+  const backToEvents = () => { setActiveView('main'); setCreateErrors({}); };
+  useBackClose(backToEvents, activeView === 'create_event' || (activeView === 'detail' && !!selectedEvent));
 
   useEffect(() => {
     const openTourSplitDetail = () => {
@@ -299,7 +303,7 @@ export default function Splits() {
       {activeView === 'create_event' && (
         <SubviewWrapper 
           title="Create Split Event" 
-          onBack={() => { setActiveView('main'); setCreateErrors({}); }}
+          onBack={backToEvents}
           footer={
             <button className="btn btn-primary w-100" style={{ padding: '1rem' }} onClick={handleCreateEvent}>
               Create Event
@@ -371,7 +375,7 @@ export default function Splits() {
       {activeView === 'detail' && selectedEvent && (
         <SplitDetail
           event={selectedEvent}
-          onBack={() => setActiveView('main')}
+          onBack={backToEvents}
           onUpdate={updateSplitEvent}
           onDelete={() => setIsDeleteConfirmOpen(true)}
           onShareImage={() => handleShareImage(selectedEvent)}
@@ -454,6 +458,18 @@ function SplitDetail({ event, onBack, onUpdate, onDelete, onShareImage, isSharin
     setSplitType('equal');
     setCustomShares({});
   };
+
+  /** One step back in the item sheet: a new split's details return to the transaction list; the
+   *  list itself, or an existing split being edited, closes the sheet. */
+  const stepBackInItemModal = () => {
+    if (selectedTxId && !editingItemId) {
+      setSelectedTxId(null); setSplitType('equal'); setCustomShares({});
+    } else {
+      setIsItemModalOpen(false); resetForm();
+    }
+  };
+  useBackClose(stepBackInItemModal, isItemModalOpen);
+  useBackClose(() => setEditingEvent(false), editingEvent);
 
   const selectedTx = selectedTxId === 'custom'
     ? { id: 'custom', description: customDescription, amount: parseFloat(customAmount) || 0 }
@@ -907,13 +923,7 @@ function SplitDetail({ event, onBack, onUpdate, onDelete, onShareImage, isSharin
                   <button
                     className="btn btn-secondary"
                     style={{ padding: '0.5rem', flexShrink: 0 }}
-                    onClick={() => {
-                      if (selectedTxId && !editingItemId) {
-                        setSelectedTxId(null); setSplitType('equal'); setCustomShares({});
-                      } else {
-                        setIsItemModalOpen(false); resetForm();
-                      }
-                    }}
+                    onClick={stepBackInItemModal}
                   >
                     <ChevronLeft size={20} />
                   </button>

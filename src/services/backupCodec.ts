@@ -112,6 +112,7 @@ export const KEY_MAP: Record<string, string> = {
   customIssuerLogoUrl: 'cilu', // a co-branded card's bank logo override
   customWordmarkUrl: 'cwmu',
   wordmarkOff: 'wmof',
+  logoOff: 'lgof',
   // Gift cards: the voucher PIN (inside cardDetails) and the card's own expiry date and balance page
   pin: 'gpn', giftCardExpiry: 'gce', giftCardBalanceUrl: 'gcu',
   // Bank account details. Their 'notes' reuses the existing 'nte'; the MPIN never reaches a backup.

@@ -5,6 +5,7 @@ import type { Account } from '../types';
 import { copyToClipboard, showToast } from './ViewCardOverlay';
 import { DetailRow, inFours } from './DetailRow';
 import { giftCardBalanceHref, giftCardDaysLeft, giftCardNumberLabel } from '../services/GiftCardService';
+import { useBackClose } from '../hooks/useBackClose';
 
 /** "Check balance": an ordinary link, so the phone opens it in the browser. The number goes to the
  *  clipboard on the way out, to paste into the brand's form. */
@@ -32,6 +33,7 @@ export function CheckBalanceLink({ account, style }: { account: Account; style?:
 
 /** A gift card at the till: its number and PIN, large, each copyable. */
 export function GiftCardSheet({ account, balance, onClose }: { account: Account; balance: string; onClose: () => void }) {
+  useBackClose(onClose);
   const cd = account.cardDetails || {};
   const days = giftCardDaysLeft(account);
 

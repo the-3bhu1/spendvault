@@ -379,8 +379,11 @@ deleting one keeps the legs in sync / removes them together. By category:
   A counterpart is OPTIONAL: set "Debit From / Credit To Account" to "None (Manual Log)" and no second
   row is written — the transfer is recorded on this account alone and reads just "Transfer". Switching
   an existing transfer to "None" deletes the leg it already had.
-- CC Payment: paying a credit card from a bank/payment account. Creates a debit on the paying account
-  and a credit on the card (reducing its outstanding). The card credit is applied to the chosen
+- CC Payment: paying a credit card from a bank account, an e-wallet or a debit card. Creates a debit
+  on the paying account and a credit on the card (reducing its outstanding). Paid with a debit card
+  linked to a bank, the money leaves that bank and the row reads "<bank> · via <card>", like any spend
+  made with the card; a standalone debit card pays from its own balance (on an NCMC card, always the
+  payments balance, never the travel wallet). The card credit is applied to the chosen
   billing cycle (current or previous statement). "None (Manual Log)" works here too and records the
   payment on one side only, named "CC Bill Payment".
   - With a reward split: if reward points are used toward the payment, a THIRD leg debits the rewards
@@ -705,8 +708,8 @@ first three, and that hero, are about CREDIT cards only:
    an NCMC travel wallet — over "Valid thru 01/30"; a LINKED card shows what it spent this month,
    because the money is its bank's, over "Spent in <month>". Within three months of expiry either
    tile says "Expires in 2 months" / "Expires this month" / "Expired 10/26" instead.
-   A debit card's spend is its purchases (NCMC travel-wallet rides included); top-ups, transfers and
-   NCMC travel recharges are money moving, not spending. A linked card's spend is the purchases on
+   A debit card's spend is its purchases (NCMC travel-wallet rides included); top-ups, transfers,
+   credit card bill payments and NCMC travel recharges are money moving, not spending. A linked card's spend is the purchases on
    its bank made through it, net of refunds — the same figure as its "VIA CARD" line on Accounts.
    Tapping one opens its SUMMARY SCREEN, which opens with the CARD ITSELF — its painted front with
    chip, bank mark, name and network. Tapping that card flips it over right there to show the full
@@ -926,6 +929,11 @@ a lone "K" would be no more use than "Me". It falls back to "Me" if no name is s
   by their latest entry date.
 - Deleting a whole person removes only their ledger of entries — any real transactions those entries
   created stay in the Transactions tab, just unlinked.
+- Logging one from Transactions: category Lending & Borrowing, description "Name: Lent", "Name: Borrowed"
+  or "Name: Repayment", with your own words after it if you like. "Dad: Lent movie tickets" adds a Lent
+  entry under Dad described "movie tickets"; with nothing after the word, the entry reads "Lent". A dash,
+  comma or colon after the word is optional. The Transactions row keeps the whole text. Editing that
+  text on the row updates the entry; editing only the amount or date leaves the entry's wording alone.
 - If the name in a "Name: Lent/Borrowed/Repayment" description doesn't exist yet, the ledger creates
   that person; renaming it later moves the entry to the other person.
 A per-person ledger of money lent or borrowed, plus repayments. Add a person/debt, log repayments
@@ -935,7 +943,9 @@ Debt ledger can automatically create a transaction, and conversely, logging, edi
 transaction under the "Lending & Borrowing" category with a description format of "<PersonName> : <Lent/Borrowed/Repayment>"
 automatically creates or updates the corresponding entry in the Debt ledger in real-time. Editing such a row into another
 description or category never deletes its entry; deleting the row (or the entry) does. An entry logged from a person's screen
-gives its ledger row the text you typed, unchanged; left blank, the row reads "<PersonName>: Lent/Borrowed/Repayment". While
+with "Log in Ledger" gives its row the person, the kind and your text ("Dad: Lent movie tickets"), while the entry itself reads
+"movie tickets"; left blank, the row reads "Dad: Lent". Editing the text on either side updates the other. Rows made before this
+that carry only the typed text keep it, and a transaction joined with Link Ledger keeps its own description. While
 the row's category is Lending & Borrowing its amount and the entry's stay equal, edited from either side; under any other
 category (e.g. an expense linked by hand) each keeps its own amount. Ledger
 entries can be linked to real transactions; when you delete a linked entry you can choose to delete both
@@ -1335,6 +1345,12 @@ can tap "Restore from backup" on the first step to import an existing backup fil
   The Custom Logo sheet previews the logo as you type (once you pause): "Looking up logo…", then
   "Logo found — Save to use it" or "No logo found for <domain>" — nothing changes until Save, and
   Cancel leaves the old logo. A custom logo also replaces the EPF shield and the gold/silver bar.
+  If the logo found belongs to the wrong company, the same options (Wealth and Cards) offer Use Initials
+  Instead, which shows the name's initials; Reset to Default Logo brings the found logo back, and saving
+  a Custom Logo replaces the initials. An account named only with general words ("Investment",
+  "Emergency Fund", "FD") names no brand, so no logo is looked up for it and it shows initials.
+- Android Back (button or swipe) closes whatever is open on top first — a card view, picker, form,
+  confirmation or sheet — then steps back through the screens underneath.
 - Background Guide (Android): Settings → Background Guide gives per-brand battery-optimization steps so
   SMS auto-log keeps working in the background.
 

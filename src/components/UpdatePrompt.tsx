@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { App as CapApp } from '@capacitor/app';
 import { APP_VERSION } from '../utils';
+import { useBackClose } from '../hooks/useBackClose';
 import {
   dailyUpdateCheck, downloadAndInstall, fetchAvailableUpdate, getUpdateSupport, openInstallSettings,
   MANUAL_CHECK_EVENT, parseReleaseNotes, type AvailableUpdate,
@@ -74,8 +75,11 @@ export const UpdatePrompt: React.FC = () => {
     return () => window.removeEventListener(MANUAL_CHECK_EVENT, onManual);
   }, []);
 
-  if (state.kind === 'idle') return null;
   const close = () => setState({ kind: 'idle' });
+  // The states with no button (checking, downloading) can't be dismissed, so Back does nothing there.
+  useBackClose(() => { if (state.kind !== 'checking' && state.kind !== 'downloading') close(); }, state.kind !== 'idle');
+
+  if (state.kind === 'idle') return null;
 
   let title = '';
   let body: React.ReactNode = null;

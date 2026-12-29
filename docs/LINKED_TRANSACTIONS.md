@@ -111,13 +111,16 @@ check would think the whole balance was its own to spend.
 | **Stocks** | ✅ | ✅ allotted/charges/shares/amount/description | ✅ deletes both legs |
 | **Commodity** | ✅ | ✅ 1:1 amount + shares + description | ✅ deletes both legs |
 | **Investment sell** (any kind) | ✅ holding leg **debited** `costBasis`, cash leg **credited** net proceeds | ✅ `investmentAction`/`costBasis`/allotted/charges/shares sync; the leg's type is forced opposite the parent's, so a buy edited into a sell flips both | ✅ deletes both legs |
-| **Debt ↔ Ledger** | n/a | ⚠️ **date only — by design** (amount is intentionally NOT synced) | ✅ deletes linked ledger / debt entry |
+| **Debt ↔ Ledger** | n/a | ⚠️ date always; amount + description only on a "Lending & Borrowing" row (see note) | ✅ deletes linked ledger / debt entry |
 
 ### Notes / intentional exceptions
 
-- **Debt ↔ Ledger** only propagates **date** and **deletion** between the ledger
-  transaction and the debt-ledger entry. Amount is intentionally **not** kept in sync —
-  this is a deliberate design choice, not a bug. Do not "fix" it.
+- **Debt ↔ Ledger** depends on the row's category. A **"Lending & Borrowing"** row is the entry's own
+  money: date and amount stay equal from either side, and a row described "Dad: Lent movie tickets"
+  shares its text with the entry ("movie tickets") both ways — `ledgerDescriptionFor` writes that
+  format and `parseDebtDescription` reads it (`services/debtEntries.ts`). A row in any other wording
+  keeps it. A row of **any other category** was linked by hand and may be only partly about the entry,
+  so only the **date** and **deletion** propagate; its amount and description are its own.
 - **A split can name several reward sources, so a group is 2-leg, 3-leg or wider.** A ₹448 bill part
   paid with ₹50 of CRED coins and ₹36 of super.money is a 4-leg group: card credit + bank debit +
   two reward debits, one per wallet. Everything below that says "the reward leg" holds per source —

@@ -12,6 +12,7 @@ import { scrollToFirstError } from '../utils/formErrors';
 import { existingLegIdForSplit, isRewardSplitChildRow } from '../services/RewardLegService';
 import { earnsGiftCardDiscount, walletCostPool, discountFromPool, poolDiscountRate, suggestGiftCardDiscount } from '../services/GiftCardDiscountService';
 import { NumericInput } from './NumericInput';
+import { useBackClose } from '../hooks/useBackClose';
 
 // THE log/edit-transaction form. Single implementation, shared by every entry point:
 //   - the main Ledger (add, edit, SMS-driven prefill)
@@ -61,6 +62,11 @@ const MANUAL_CC_DESC = 'CC Bill Payment';
 const isAutoTransferDesc = (d: string) =>
   d === MANUAL_TRANSFER_DESC || d.startsWith('Transfer to ') || d.startsWith('Transfer from ');
 const isAutoCCDesc = (d: string) => d === MANUAL_CC_DESC || d.startsWith('CC Payment: ');
+
+/** What can pay a credit card bill: accounts holding real money. A debit card linked to a bank counts,
+ *  since the payment is saved on that bank, "via" the card. Cash and rewards wallets don't. */
+const canPayCardBill = (a: Account) =>
+  a.type === 'bank_account' || a.type === 'e_wallet' || a.type === 'debit_card';
 
 // The unit toggle and the remove button sit side by side in the split panel's header, so their
 // height comes from one place — eyeballed padding on each drifted by a pixel or two.
@@ -205,6 +211,8 @@ export const LogTransactionForm: React.FC<LogTransactionFormProps> = ({
   onSuccess
 }) => {
   const { data, addTransaction, updateTransaction, setRewardLegExclusion, setInstantCashbacks, updateTags, updateEventTags, updateRecurringBill, removeFromSmsQueue, removeSmsByMatch } = useFinance();
+
+  useBackClose(onClose);
 
   const [newTx, setNewTx] = useState<Partial<Transaction>>(blankTx);
   // No logging into the future: a future date is almost always a slip, and bills still to come
@@ -682,7 +690,9 @@ export const LogTransactionForm: React.FC<LogTransactionFormProps> = ({
 
     const selectedAccForTravel = data.accounts.find(a => a.id === newTx.accountId);
     const shouldAutoTravel = newTx.type === 'credit' && selectedAccForTravel?.type === 'debit_card' && selectedAccForTravel?.isNcmcEnabled && isNowNcmc;
-    const updatedIsTravel = shouldAutoTravel ? true : newTx.isTravelTransaction;
+    // A card bill is only ever paid from an NCMC card's payments balance, never its travel wallet, so
+    // the Section toggle is hidden for it below and a Travel pick made earlier is dropped here.
+    const updatedIsTravel = shouldAutoTravel ? true : (isNowCC ? false : newTx.isTravelTransaction);
 
     if (isNowNcmc && isNcmcAccount && updatedIsTravel && newTx.type === 'credit') {
       if (currentDesc === '' || isNcmcAutoFilled || isTransferAutoFilled) {
@@ -2148,7 +2158,7 @@ export const LogTransactionForm: React.FC<LogTransactionFormProps> = ({
               let updatedAccountId = newTx.accountId;
               if (isCCCat) {
                 // Flipping direction always invalidates Account for its own slot (debit needs
-                // bank/wallet, credit needs the card — mutually exclusive), but the two accounts
+                // bank/wallet/debit card, credit needs the card — mutually exclusive), but the two accounts
                 // already on the form are still the right (card, funding) PAIR, just with
                 // reversed roles. Swap rather than discard, so a filled-in leg survives the
                 // flip instead of forcing a full reselect. The counterpart's own filter is the
@@ -2290,7 +2300,7 @@ export const LogTransactionForm: React.FC<LogTransactionFormProps> = ({
               // its placeholder, so a populated field reads as unset. That's what made the reward
               // leg of a CC-Payment split show "Select an account" — the leg is a CC Payment DEBIT
               // sitting on a `rewards` account, which the CC-Payment rule below narrows away to
-              // bank/e-wallet only. The account was never actually lost, just unrenderable.
+              // bank/e-wallet/debit card only. The account was never actually lost, just unrenderable.
               if (acc.id === newTx.accountId) return true;
               /* NOT THE ACCOUNT ALREADY HOLDING THE OTHER LEG. The counterpart picker below has
                  always refused the account this row is on; this is the same rule the other way
@@ -2305,7 +2315,7 @@ export const LogTransactionForm: React.FC<LogTransactionFormProps> = ({
               if (paymentSourceAccountId && ledgerIdOf(acc.id) === ledgerIdOf(paymentSourceAccountId)) return false;
               if (linkedBankOf(acc, data.accounts)?.archived) return false;
               if (isCCPayment) {
-                return newTx.type === 'debit' ? (acc.type === 'bank_account' || acc.type === 'e_wallet') : acc.type === 'credit_card';
+                return newTx.type === 'debit' ? canPayCardBill(acc) : acc.type === 'credit_card';
               }
               // On the holding side's direction (credit on a buy, debit on a sell) Account is the
               // holding; otherwise it is the bank or wallet the money moves through.
@@ -2397,11 +2407,10 @@ export const LogTransactionForm: React.FC<LogTransactionFormProps> = ({
                   if (newTx.accountId && ledgerIdOf(a.id) === ledgerIdOf(newTx.accountId)) return false;
                   if (a.archived || linkedBankOf(a, data.accounts)?.archived) return false;
                   if (isCCPayment) {
-                    // Symmetric with the main Account filter for the debit leg (bank_account/
-                    // e_wallet only) — the credit leg's funding side is the same set of real
-                    // money accounts, not "anything that isn't a card" (which let cash, rewards,
-                    // debit cards etc. through).
-                    return newTx.type === 'debit' ? a.type === 'credit_card' : (a.type === 'bank_account' || a.type === 'e_wallet');
+                    // Symmetric with the main Account filter for the debit leg — the credit leg's
+                    // funding side is the same set of real money accounts (canPayCardBill), not
+                    // "anything that isn't a credit card" (which let cash, rewards etc. through).
+                    return newTx.type === 'debit' ? a.type === 'credit_card' : canPayCardBill(a);
                   }
                   // Mirror of the main Account filter: when Account is the cash side, the
                   // counterpart is the holding the units/shares/grams go into or come out of.
@@ -2700,7 +2709,7 @@ export const LogTransactionForm: React.FC<LogTransactionFormProps> = ({
           );
         })()}
 
-        {data.accounts.find(a => a.id === newTx.accountId)?.isNcmcEnabled && (
+        {!isCCPayment && data.accounts.find(a => a.id === newTx.accountId)?.isNcmcEnabled && (
           <div className="input-group">
             <label>Section</label>
             <div className="grid grid-cols-2 gap-2" style={{ marginTop: '0.25rem' }}>

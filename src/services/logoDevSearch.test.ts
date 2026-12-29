@@ -154,3 +154,42 @@ describe('ensureLiquidLogo with logo.dev search', () => {
     expect(L.getLiquidLogoUrl(apollo)).toContain('apollopharmacy.in');
   });
 });
+
+describe('generic holding names', () => {
+  const investment = { type: 'Investment Account', name: 'Investment' };
+
+  it('looks nothing up for a name with no brand in it', async () => {
+    const { L } = await load();
+    const f = fakeSearch([{ name: 'Investment', domain: 'rjinvestmentmanagement.com' }]);
+    gemini.hasKey = true;
+    await L.ensureLiquidLogo(investment);
+    await L.ensureLiquidLogo({ type: 'bank_account', name: 'Emergency Fund' });
+    expect(f).not.toHaveBeenCalled();
+    expect(gemini.resolve).not.toHaveBeenCalled();
+    expect(L.getLiquidLogoUrl(investment)).toBeNull();
+  });
+
+  it('ignores an answer cached before the rule, and still looks up real brands', async () => {
+    vi.resetModules();
+    store.clear();
+    store.set('logo_dev_secret_dev', 'sk_test');
+    store.set('logo_domain_cache', JSON.stringify({ 'l:investment': 'rjinvestmentmanagement.com' }));
+    const L = await import('./LogoService');
+    expect(L.getLiquidLogoUrl(investment)).toBeNull();
+    // A brand beside the generic word is still a brand, and "Metro" alone keeps its old path.
+    const f = fakeSearch([{ name: 'Zenvest', domain: 'zenvest.in' }]);
+    await L.ensureLiquidLogo({ type: 'Investment Account', name: 'Zenvest Investments' });
+    expect(f).toHaveBeenCalledTimes(1);
+    expect(L.getLiquidLogoUrl({ type: 'e_wallet', name: 'Metro Card' })).toBeNull(); // ambiguous: no guess, but not blocked
+  });
+});
+
+describe('logoOff', () => {
+  it('shows initials instead of a found logo, unless a custom one is set', async () => {
+    const { L } = await load();
+    expect(L.getLiquidLogoUrl({ type: 'bank_account', name: 'HDFC Bank', logoOff: true })).toBeNull();
+    expect(L.getCardLogoUrl({ type: 'credit_card', name: 'Swiggy x HDFC', logoOff: true })).toBeNull();
+    expect(L.getAssetLogoUrl({ type: 'stocks', name: 'Zomato', marketSymbol: 'ZOMATO.NS', logoOff: true })).toBeNull();
+    expect(L.getLiquidLogoUrl({ type: 'bank_account', name: 'HDFC Bank', logoOff: true, customLogoUrl: 'sbi.co.in' })).toContain('sbi.co.in');
+  });
+});

@@ -26,6 +26,7 @@ import CustomDatePicker from './CustomDatePicker';
 import { advanceBillCycle } from '../utils';
 import { getActiveCardDues } from '../services/CardDuesService';
 import { scrollToFirstError } from '../utils/formErrors';
+import { useBackClose } from '../hooks/useBackClose';
 
 /** "Aug statement" / "Jul + Aug statements" / "3 statements" — what the overdue money is FROM.
  *  A bare "₹5,000 overdue" leaves you counting backwards to work out which month went unpaid, and
@@ -135,6 +136,9 @@ export default function UpcomingBills() {
     setEditingBillId(null);
     setErrors({});
   };
+
+  const closeBillForm = () => { setActiveView('main'); resetForm(); };
+  useBackClose(closeBillForm, activeView === 'add');
 
   const handleAddBill = () => {
     // Every one of these used to fail silently (or via an alert() that said nothing about which
@@ -473,7 +477,7 @@ export default function UpcomingBills() {
       {activeView === 'add' && (
         <SubviewWrapper
           title={editingBillId ? 'Edit Bill' : 'Track New Bill'}
-          onBack={() => { setActiveView('main'); resetForm(); }}
+          onBack={closeBillForm}
           footer={
             <button
               className="btn btn-primary w-100"

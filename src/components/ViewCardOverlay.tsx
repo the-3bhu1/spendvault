@@ -14,6 +14,7 @@ import { cacheLogoImage, getCardCoBrandLogoUrl, getCardCoBrandDomain, LOGOS_UPDA
 import { cardWordmarkDomain, cardWordmarkImage, ensureBrandAssets, wordmarkThemeForInk } from '../services/BrandmarkService';
 import { opaqueBounds } from '../utils/opaqueBounds';
 import { useSecureScreen } from '../hooks/useSecureScreen';
+import { useBackClose } from '../hooks/useBackClose';
 
 /** The co-brand's own logo on the back of a card that has no hand-drawn mark for it — Flipkart,
  *  Amazon, Marriott, IndiGo… — in the spot the super.money and Swiggy marks take. The same logo the
@@ -451,6 +452,7 @@ export function FlippableCard({ account, style, children }: { account: Account; 
 
 export function ViewCardOverlay({ account, onClose }: ViewCardOverlayProps) {
   useSecureScreen();
+  useBackClose(onClose);
   // Guards against a double-tap / synthetic touch+click firing the share sheet twice.
   const sharingRef = useRef(false);
 

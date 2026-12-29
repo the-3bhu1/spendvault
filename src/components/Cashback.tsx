@@ -7,6 +7,7 @@ import { buildRewardRows, getRewardUnit, type RewardRow as StatementRow } from '
 import { Info, Pencil, Check, X, ChevronDown, RotateCcw, Calendar } from 'lucide-react';
 import { CustomPicker } from './CustomPicker';
 import { NumericInput } from './NumericInput';
+import { useBackClose } from '../hooks/useBackClose';
 
 /**
  * `showAll` / `onShowAllChange` make the credited-cycles filter a CONTROLLED value. The Rewards hero
@@ -32,6 +33,9 @@ export default function Cashback({ embedded = false, showAll, onShowAllChange }:
   // Bulk "Confirm All" for a cycle group whose account needs a manual deposit target.
   const [bulkConfirm, setBulkConfirm] = useState<{ sts: StatementRow[]; accountId: string } | null>(null);
   const [bulkDepositAccountId, setBulkDepositAccountId] = useState('');
+  useBackClose(() => setSelectedTx(null), !!selectedTx);
+  useBackClose(() => setConfirmingStatement(null), !!confirmingStatement);
+  useBackClose(() => setBulkConfirm(null), !!bulkConfirm);
 
   const getRewardUnitAndRate = (account: Account | undefined) => getRewardUnit(account, data.accounts);
 

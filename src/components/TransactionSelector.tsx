@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { format } from 'date-fns';
 import { Search, X } from 'lucide-react';
 import { TransactionPickList } from './TransactionPickList';
+import { useBackClose } from '../hooks/useBackClose';
 import type { Transaction } from '../types';
 
 interface TransactionSelectorProps {
@@ -23,6 +24,7 @@ export const TransactionSelector: React.FC<TransactionSelectorProps> = ({
   filter
 }) => {
   const [search, setSearch] = useState('');
+  useBackClose(onClose, isOpen);
 
   if (!isOpen) return null;
 
